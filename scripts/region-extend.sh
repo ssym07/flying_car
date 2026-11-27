@@ -88,7 +88,8 @@ step build-station-cutouts || exit 1
 step build-sky-lanes || exit 1
 step fetch-route-map || exit 1
 step build-route-map-sea || exit 1
-commit "$REGION のワールドを広げる：建物の敷地・空港・駅の切り抜き・空路・路線図と路線図の海"
+step build-train-routes || exit 1
+commit "$REGION のワールドを広げる：建物の敷地・空港・駅の切り抜き・空路・路線図と路線図の海・電車の走る道"
 
 per_new fetch-landuse || exit 1
 move_cache "data/cache/beaches-$REGION.json"

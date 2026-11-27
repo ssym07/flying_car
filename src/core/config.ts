@@ -979,6 +979,8 @@ export const TRAINS = {
     airport: [[5.5, 20], [6.5, 15], [7, 12], [22, 15], [23.5, 0]],
     // 田舎の路線（1 時間に 1 本くらい）
     rural: [[5.5, 60], [6.5, 45], [9, 60], [16, 45], [19, 60], [22.5, 0]],
+    // 地方の都市の JR（鹿児島の日豊本線・指宿枕崎線など。1 時間に 2〜3 本）
+    regional: [[5, 30], [6.5, 20], [9, 30], [16, 20], [19.5, 30], [23.5, 0]],
   } as Record<string, Array<[number, number]>>,
   /**
    * ダイヤの板の一覧で、本線と支線を 1 つにまとめる：名前が match に当てはまる路線を name の 1 つの項目にする
@@ -1032,6 +1034,9 @@ export const TRAINS = {
     { region: 'hokkaido', match: '線$', profile: 'subway' },
     // ---- 福岡 ----
     { region: 'kyushu', match: '原田線|唐津線|久大本線|甘木|太宰府線|香椎線|貝塚線', profile: 'small' },
+    // 鹿児島（肥薩線は 1〜2 時間に 1 本）
+    { region: 'kyushu', match: '肥薩線', profile: 'rural' },
+    { region: 'kyushu', match: '日豊本線|指宿枕崎線|鹿児島本線（鹿児島）', profile: 'regional' },
     // ---- 名古屋 ----
     { region: 'chubu', match: '東山線', profile: 'subwayBusy' },
     { region: 'chubu', match: '築港線|竹鼻線|三岐|北勢線|あすなろう|城北線|伊勢鉄道|湯の山線|鈴鹿線|武豊線|高山線|紀勢本線|上飯田線', profile: 'small' },

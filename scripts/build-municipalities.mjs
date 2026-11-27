@@ -25,7 +25,7 @@ const OFFICES_OUT = regionPath('public/offices.json');
 const CACHE = fileURLToPath(new URL('../data/cache/ksj/', import.meta.url));
 const WARDS = new URL('../src/data/wards.ts', import.meta.url);
 /** 地域ごとの都府県コード（エントランスの一覧に並べる順。ワールドの中心の都府県から） */
-const PREFS = { kanto: [13, 11, 12, 14], kinki: [27, 26, 28, 29], chubu: [23, 21, 24], kyushu: [40, 41], hokkaido: [1] }[REGION_ID];
+const PREFS = { kanto: [13, 11, 12, 14], kinki: [27, 26, 28, 29], chubu: [23, 21, 24], kyushu: [40, 41, 46], hokkaido: [1] }[REGION_ID];
 /** ファイル名の都道府県コード（北海道は 01） */
 const pc = (p) => String(p).padStart(2, '0');
 /** 線を簡単にする許し幅 (m)。エントランスの地図は 1px が 50〜100m ほど */
@@ -58,6 +58,7 @@ const PREF_OFFICES = [
   ['三重県庁', 34.73057, 136.5089],
   ['福岡県庁', 33.6062, 130.41801],
   ['佐賀県庁', 33.24995, 130.29948],
+  ['鹿児島県庁', 31.56024, 130.55808],
 ];
 
 /** 国土数値情報の zip を落として展開し、展開したフォルダを返す */
