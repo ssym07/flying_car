@@ -1,6 +1,6 @@
 /**
  * 遊ぶ地域（ワールド）。URL の ?region=kinki・?region=kyushu・?region=chubu・?region=hokkaido で選ぶ（無ければ関東）。
- * 地域の名前（id）は 関東 kanto・近畿 kinki・九州 kyushu・中部 chubu・北海道 hokkaido。ホームに出す名前（name）は 東京・大阪・福岡・愛知・北海道。
+ * 地域の名前（id）は 関東 kanto・近畿 kinki・九州 kyushu・中部 chubu・北海道 hokkaido。ホームに出す名前（name）は 東京・大阪・九州・愛知・北海道。
  * 前の名前（?region=osaka・fukuoka・nagoya、保存したピンの tokyo・osaka・fukuoka・nagoya）も読める（OLD_IDS）
  * 地域を変える時はページを読み込み直すので、ここは起動時に一度だけ決まる。
  *
@@ -46,7 +46,7 @@ export const REGIONS: Record<Region['id'], Region> = {
   },
   kyushu: {
     id: 'kyushu',
-    name: '福岡',
+    name: '九州',
     // 博多駅
     origin: { latDeg: 33.5897, lonDeg: 130.4207, ellipsoidHeight: 38 },
     geoidHeight: 32.61,
