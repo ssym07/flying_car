@@ -148,7 +148,7 @@ export class FlightScene implements GameScene {
     this.homeButton.type = 'button';
     this.homeButton.className = 'home-button';
     this.homeButton.textContent = 'ホーム';
-    this.homeButton.title = '行き先（東京・大阪）を選ぶ画面へ戻る';
+    this.homeButton.title = '行き先（関東・関西・中部・九州・北海道）を選ぶ画面へ戻る';
     this.homeButton.addEventListener('click', () => this.ctx.go.title());
     this.ctx.overlay.appendChild(this.homeButton);
 

@@ -1,6 +1,6 @@
 /**
  * 遊ぶ地域（ワールド）。URL の ?region=kinki・?region=kyushu・?region=chubu・?region=hokkaido で選ぶ（無ければ関東）。
- * 地域の名前（id）は 関東 kanto・近畿 kinki・九州 kyushu・中部 chubu・北海道 hokkaido。ホームに出す名前（name）は 東京・大阪・九州・愛知・北海道。
+ * 地域の名前（id）は 関東 kanto・近畿 kinki・九州 kyushu・中部 chubu・北海道 hokkaido。ホームに出す名前（name）は 関東・関西・九州・中部・北海道。
  * 前の名前（?region=osaka・fukuoka・nagoya、保存したピンの tokyo・osaka・fukuoka・nagoya）も読める（OLD_IDS）
  * 地域を変える時はページを読み込み直すので、ここは起動時に一度だけ決まる。
  *
@@ -26,7 +26,7 @@ export interface Region {
 export const REGIONS: Record<Region['id'], Region> = {
   kanto: {
     id: 'kanto',
-    name: '東京',
+    name: '関東',
     // 東京駅 丸の内側
     origin: { latDeg: 35.6812, lonDeg: 139.7671, ellipsoidHeight: 40 },
     geoidHeight: 36.76,
@@ -36,7 +36,7 @@ export const REGIONS: Record<Region['id'], Region> = {
   },
   kinki: {
     id: 'kinki',
-    name: '大阪',
+    name: '関西',
     // 大阪駅（うめきた側）
     origin: { latDeg: 34.7025, lonDeg: 135.4959, ellipsoidHeight: 41 },
     geoidHeight: 37.59,
@@ -58,7 +58,7 @@ export const REGIONS: Record<Region['id'], Region> = {
   chubu: {
     id: 'chubu',
     // 名古屋市と春日井・北名古屋・豊山・東海・大府・知多・常滑、北西の一宮・稲沢・江南・岩倉・小牧・清須、岐阜県の岐阜・各務原・岐南・瑞穂・大垣・安八、南部の豊明・刈谷・東浦・阿久比・半田・高浜・碧南・武豊・美浜・南知多、西部の蟹江・弥富・あま・津島・愛西・大治・飛島、三重県の木曽岬・桑名・朝日・川越・四日市・鈴鹿・津
-    name: '愛知',
+    name: '中部',
     // 名古屋駅（桜通口）
     origin: { latDeg: 35.1709, lonDeg: 136.8815, ellipsoidHeight: 40 },
     geoidHeight: 38.07,

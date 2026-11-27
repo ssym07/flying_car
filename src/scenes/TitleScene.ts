@@ -15,7 +15,7 @@ export class TitleScene implements GameScene {
 
   enter(): void {
     this.ctx.input.clearPresses();
-    // 西から東の順（九州・大阪・愛知・東京・北海道）
+    // 西から東の順（九州・関西・中部・関東・北海道）
     const buttons = Object.values(REGIONS)
       .sort((a, b) => a.origin.lonDeg - b.origin.lonDeg)
       .map(
