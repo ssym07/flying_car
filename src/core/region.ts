@@ -51,7 +51,8 @@ export const REGIONS: Record<Region['id'], Region> = {
     origin: { latDeg: 33.5897, lonDeg: 130.4207, ellipsoidHeight: 38 },
     geoidHeight: 32.61,
     dataDir: 'kyushu/',
-    prefectures: ['40', '41'],
+    // 福岡県・佐賀県・鹿児島県（鹿児島市・姶良市・霧島市）
+    prefectures: ['40', '41', '46'],
     searchExample: '天神',
   },
   chubu: {

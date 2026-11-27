@@ -30,11 +30,12 @@ DIR=$(node -e "import('./scripts/lib/region.mjs').then(({REGION_ID})=>console.lo
 NEW=("${(@)AREAS[$FROM,-1]}")
 
 log() { echo "$(date '+%m-%d %H:%M') $*" >> "$P"; }
+# ネットが切れても続くよう、失敗したら 5 分おいて 10 回まで流す（取った区画はキャッシュに残るので、やり直しは続きから）
 step() {
-  for i in 1 2 3 4; do
+  for i in 1 2 3 4 5 6 7 8 9 10; do
     log "start $* (try $i)"
     node "scripts/$1.mjs" "${@:2}" >> "$LOG/$REGION-$1.log" 2>&1 && { log "ok $1"; return 0; }
-    sleep 60
+    sleep 300
   done
   log "FAILED $*"
   return 1
