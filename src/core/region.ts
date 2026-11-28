@@ -56,8 +56,8 @@ export const REGIONS: Record<Region['id'], Region> = {
     origin: { latDeg: 33.5897, lonDeg: 130.4207, ellipsoidHeight: 38 },
     geoidHeight: 32.61,
     dataDir: 'kyushu/',
-    // 福岡県・佐賀県・鹿児島県（鹿児島市・姶良市・霧島市）
-    prefectures: ['40', '41', '46'],
+    // 福岡県・佐賀県・熊本県（熊本市・宇土市・宇城市・氷川町・八代市）・鹿児島県（鹿児島市・姶良市・霧島市）
+    prefectures: ['40', '41', '43', '46'],
     searchExample: '天神',
     // 熊本・鹿児島は福岡から離れているので、エントランスでは福岡・佐賀の右に横に並べる
     entranceGroups: [

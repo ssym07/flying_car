@@ -335,3 +335,13 @@ export const WARDS: Ward[] = [
   { code: '46225', name: '姶良市', kind: 'lod1', url: '' },
   { code: '46218', name: '霧島市', kind: 'lod1', url: '' },
 ];
+  // 熊本（2026-11-29）：熊本市の5区（2022 年）と宇城市（2025 年）は PLATEAU、宇土市・氷川町・八代市は国土地理院の建物の形から作る（平野・市街地の範囲だけ）
+  { code: '43101', name: '熊本市中央区', kind: 'lod1', url: 'https://assets.cms.plateau.reearth.io/assets/12/8c7b00-ac20-4af9-b169-86acf8f778bf/43100_kumamoto-shi_city_2022_citygml_4_op_bldg_3dtiles_43101_chuo-ku_lod1/tileset.json' },
+  { code: '43102', name: '熊本市東区', kind: 'lod1', url: 'https://assets.cms.plateau.reearth.io/assets/a0/5efe4f-664e-49dd-98be-81805885bb69/43100_kumamoto-shi_city_2022_citygml_4_op_bldg_3dtiles_43102_higashi-ku_lod1/tileset.json' },
+  { code: '43103', name: '熊本市西区', kind: 'lod1', url: 'https://assets.cms.plateau.reearth.io/assets/16/16d07e-5954-49c0-ae46-6ad709c1e168/43100_kumamoto-shi_city_2022_citygml_4_op_bldg_3dtiles_43103_nishi-ku_lod1/tileset.json' },
+  { code: '43104', name: '熊本市南区', kind: 'lod1', url: 'https://assets.cms.plateau.reearth.io/assets/4f/2475cd-a819-40d2-8f36-e2aa912223f2/43100_kumamoto-shi_city_2022_citygml_4_op_bldg_3dtiles_43104_minami-ku_lod1/tileset.json' },
+  { code: '43105', name: '熊本市北区', kind: 'lod1', url: 'https://assets.cms.plateau.reearth.io/assets/8a/bde865-bd9b-4d19-a053-dfe42e25bded/43100_kumamoto-shi_city_2022_citygml_4_op_bldg_3dtiles_43105_kita-ku_lod1/tileset.json' },
+  { code: '43213', name: '宇城市', kind: 'lod1', url: 'https://assets.cms.plateau.reearth.io/assets/26/45473e-ecea-4a07-aacc-02307d257121/43213_uki-shi_city_2025_citygml_1_op_bldg_3dtiles_lod1/tileset.json' },
+  { code: '43211', name: '宇土市', kind: 'lod1', url: '' },
+  { code: '43468', name: '氷川町', kind: 'lod1', url: '' },
+  { code: '43202', name: '八代市', kind: 'lod1', url: '' },

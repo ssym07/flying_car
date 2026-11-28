@@ -25,13 +25,13 @@ const OFFICES_OUT = regionPath('public/offices.json');
 const CACHE = fileURLToPath(new URL('../data/cache/ksj/', import.meta.url));
 const WARDS = new URL('../src/data/wards.ts', import.meta.url);
 /** 地域ごとの都府県コード（エントランスの一覧に並べる順。ワールドの中心の都府県から） */
-const PREFS = { kanto: [13, 11, 12, 14], kinki: [27, 26, 28, 29], chubu: [23, 21, 24], kyushu: [40, 41, 46], hokkaido: [1] }[REGION_ID];
+const PREFS = { kanto: [13, 11, 12, 14], kinki: [27, 26, 28, 29], chubu: [23, 21, 24], kyushu: [40, 41, 43, 46], hokkaido: [1] }[REGION_ID];
 /** ファイル名の都道府県コード（北海道は 01） */
 const pc = (p) => String(p).padStart(2, '0');
 /** 線を簡単にする許し幅 (m)。エントランスの地図は 1px が 50〜100m ほど */
 const TOLERANCE = 40;
 /** 区ごとに選べるようにする政令市（東京23区はもともと区ごと） */
-const SPLIT = new Set(['大阪市', '京都市', '神戸市', '名古屋市', '福岡市', '札幌市']);
+const SPLIT = new Set(['大阪市', '京都市', '神戸市', '名古屋市', '福岡市', '札幌市', '熊本市']);
 /** 2014 年のあとに市になった町（役所のデータは町の名前のまま） */
 const OLD_NAMES = { 那珂川市: '那珂川町' };
 /** 2014 年のあとに移った役所（国土地理院の住所検索で引いた新しい住所の位置） */
@@ -58,6 +58,7 @@ const PREF_OFFICES = [
   ['三重県庁', 34.73057, 136.5089],
   ['福岡県庁', 33.6062, 130.41801],
   ['佐賀県庁', 33.24995, 130.29948],
+  ['熊本県庁', 32.78985, 130.74165],
   ['鹿児島県庁', 31.56024, 130.55808],
 ];
 
