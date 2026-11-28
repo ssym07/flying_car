@@ -226,6 +226,16 @@ import {
   createStationGlassMaterial,
 } from './toranomonHills';
 import { buildTokyoTower } from './tokyoTower';
+import {
+  KAGOSHIMA_CHUO_DEG,
+  type KagoshimaKey,
+  type KagoshimaParts,
+  buildAmuPlaza,
+  buildLika,
+  buildNangoku,
+  buildRadioTower,
+  createKagoshimaChuoMaterials,
+} from './kagoshimaChuo';
 
 /**
  * 作り込んだ建物（ランドマーク）。PLATEAU の単純な箱の代わりに、写真を参考に手続き的に作った形を置く。
@@ -976,6 +986,37 @@ const LANDMARKS: Landmark[] = [
     },
   },
   {
+    // アミュプラザ鹿児島と観覧車アミュラン（地理院の建物は scripts/build-gsi-buildings.mjs の LANDMARK_AREAS で作らない）。
+    // x = 線路の向き（北北東）、z = 東の駅前広場
+    gmlId: '',
+    noLights: true,
+    ...around(31.584403, 130.542588, KAGOSHIMA_CHUO_DEG),
+    front: -1,
+    build: (length) => kagoshimaGroup(buildAmuPlaza(length / 2)),
+  },
+  {
+    // Li-Ka1920 とザ・パークハウス鹿児島中央タワー（同じく地理院の建て替え前の建物を作らない）
+    gmlId: '',
+    ...around(31.582842, 130.542843, KAGOSHIMA_CHUO_DEG),
+    front: -1,
+    build: (length) => kagoshimaGroup(buildLika(length / 2)),
+  },
+  {
+    // 鹿児島中央駅の南の線路わきの赤白の鉄塔と、土台の建物（同じく地理院の建物を作らない）
+    gmlId: '',
+    noLights: true,
+    ...around(31.582395, 130.54108, KAGOSHIMA_CHUO_DEG),
+    front: -1,
+    build: (length) => kagoshimaGroup(buildRadioTower(length / 2)),
+  },
+  {
+    // 南国センタービル
+    gmlId: '',
+    ...around(31.582738, 130.543774, KAGOSHIMA_CHUO_DEG),
+    front: -1,
+    build: (length) => kagoshimaGroup(buildNangoku(length / 2)),
+  },
+  {
     // モード学園コクーンタワー（PLATEAU の、東の広場まで含んだ箱を消して置く）。建物の座標は x = 東、z = 南
     gmlId: 'bldg_4e9cedb2-e1b8-48f6-9c04-b862aca365f1',
     ...around(35.69159, 139.69694, 0),
@@ -1340,6 +1381,21 @@ let stationCityShared: Record<StationCityKey, THREE.Material> | null = null;
 let minatoShared: Record<MinatoKey, THREE.Material> | null = null;
 let paypayDomeShared: Record<keyof PayPayDomeParts, THREE.Material> | null = null;
 let portTowerShared: Record<keyof PortTowerParts, THREE.Material> | null = null;
+let kagoshimaShared: Record<KagoshimaKey, THREE.Material> | null = null;
+/** 鹿児島中央駅のまわりの建物の材質（建物どうしで共通）。夜は観覧車の赤い輪を照らす */
+function kagoshimaGroup(parts: KagoshimaParts): THREE.Group {
+  if (!kagoshimaShared) {
+    const m = createKagoshimaChuoMaterials();
+    lightUp(m.red, 0.5);
+    lightUp(m.sign, 0.6);
+    kagoshimaShared = m;
+  }
+  const group = new THREE.Group();
+  for (const [key, g] of Object.entries(parts) as Array<[KagoshimaKey, THREE.BufferGeometry]>) {
+    group.add(new THREE.Mesh(g, kagoshimaShared[key]));
+  }
+  return group;
+}
 let docomoShared: Record<keyof DocomoParts, THREE.Material> | null = null;
 
 let metroGovShared: Record<keyof MetroGovParts, THREE.Material> | null = null;

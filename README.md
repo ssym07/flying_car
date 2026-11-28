@@ -225,6 +225,10 @@ MVP は **PLATEAU の1区画**で進める。
 | 8 | `fetch-station-english` → `build-expressway-signs` → `fetch-expressway-junctions` → `fetch-river-names` | 方面看板・地図の JCT／IC と川の名前 |
 | 9 | `fetch-schools` → `fetch-park-names` → `fetch-museums` → `build-municipalities` | 学校・公園・ミュージアムの名前、エントランスの地図と役所 |
 
+**国土地理院の建物の手直し**（`scripts/build-gsi-buildings.mjs`。直したら `build-gsi-buildings` → `build-building-pads` を流し直す）
+- 作り込んだ建物（`src/world/landmarks`）に置き換える所は、建物の中心が入る円（`LANDMARKS`）か輪（`LANDMARK_AREAS`）に書いて作らない（PLATEAU の建物は `build-station-cutouts` の `REPLACED_BY_LANDMARK` に ID を書く）。地理院の形は建て替え前のままの所がある（鹿児島中央駅の南の Li-Ka1920 など）ので、敷地ごと輪で消す
+- 駅前などビルの多い所は `OSM_HEIGHT_AREAS`（市区町村コード → 長方形）に書くと、OpenStreetMap の階数・高さ（1 階 3.3m）で高さを決め、地理院に無い 4 階以上の建物を OSM の形から足す（ほかは建物の種類と大きさから決めた高さ）。OSM の取得は `data/cache/gsi-buildings/osm-heights-<コード>.json` にキャッシュする（範囲を変えたら消す）
+
 **3. 範囲を広げた時に消すキャッシュ**（消さないと前の範囲のまま）
 - `data/<地域>/cache/route-map.json`（路線図）、`data/cache/airports-<地域>.json`（空港）
 - `data/cache/junctions-<地域>.json`・`data/cache/junctions-gsi-<地域>.json`（JCT・IC）、`data/cache/rivers-<地域>.json`（川）

@@ -33,6 +33,31 @@ const LANDMARKS = [
   [35.63208, 139.88084, 30], // シンデレラ城
   [34.78555, 135.43785, 15], // 大阪国際空港の管制塔（src/world/Airports.ts）
 ];
+/** 同じく、大きな建物の敷地：[[緯度, 経度], ...] の輪。中心がこの輪に入る建物は作らない（地理院の形は建て替え前のものもある） */
+const LANDMARK_AREAS = [
+  // 鹿児島中央駅のアミュプラザ鹿児島と観覧車（src/world/landmarks/kagoshimaChuo.ts）
+  [[31.583627, 130.542106], [31.583529, 130.54276], [31.585192, 130.543104], [31.58529, 130.54245]],
+  // 中央町19・20番街区（Li-Ka1920 とザ・パークハウス鹿児島中央タワー。地理院の形は建て替え前の小さな建物のまま）
+  [[31.582598, 130.542396], [31.582478, 130.543196], [31.58308, 130.54332], [31.5832, 130.542521]],
+  // 駅の南の線路わきの赤白の鉄塔の土台の建物
+  [[31.5825652, 130.5410305], [31.5822535, 130.5409768], [31.5822375, 130.5411324], [31.5825424, 130.5411941]],
+  // 南国センタービル
+  [[31.582733, 130.5438], [31.582707, 130.543971], [31.58237, 130.543901], [31.582416, 130.543508], [31.583072, 130.543644], [31.583117, 130.543869], [31.583007, 130.54398], [31.5829, 130.543835]],
+];
+/**
+ * 高さを OpenStreetMap の階数・高さから決める範囲（市区町村コード → [南, 西, 北, 東] の長方形）。
+ * 地理院の形の中心が、階数の分かる OSM の建物の中にあれば、その高さにする（ほかは種類と大きさから決める）。
+ * 地理院に無い新しい建物（建て替え後など。4 階以上）は OSM の形から足す。駅前などビルの多い所だけ
+ */
+const OSM_HEIGHT_AREAS = {
+  // 鹿児島中央駅のまわりから天文館まで
+  46201: [[31.574, 130.53, 31.596, 130.562]],
+};
+/** OSM の 1 階の高さ (m) と、屋上の手すり・機械室の分 */
+const OSM_FLOOR = 3.3;
+const OSM_ROOF = 1.5;
+/** OSM から足す建物の最低の階数 */
+const OSM_EXTRA_LEVELS = 4;
 /** 建物の底を地面からこれだけ沈める (m)（斜面で浮かないように） */
 const SINK = 1.5;
 
@@ -429,6 +454,72 @@ function buildB3dm(buildings, rtc) {
   return Buffer.concat([head, ft, bt, glb]);
 }
 
+// ---- OpenStreetMap の階数（OSM_HEIGHT_AREAS の所だけ） ----
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+async function overpass(query) {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    for (const endpoint of OVERPASS) {
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'User-Agent': 'sky-drive-dev/0.1 (gsi building script)' },
+          body: new URLSearchParams({ data: query }),
+          signal: AbortSignal.timeout(240000),
+        });
+        if (res.ok) return (await res.json()).elements;
+        console.warn(`${endpoint} → ${res.status}`);
+      } catch (err) {
+        console.warn(`${endpoint} → ${err.message}`);
+      }
+    }
+    await new Promise((r) => setTimeout(r, 60000));
+  }
+  throw new Error('Overpass API から取得できませんでした');
+}
+/** [{ ring: [[lat, lon], ...], height, levels, area, box }]（階数か高さの分かる建物と建物の部分） */
+async function osmHeights() {
+  const areas = OSM_HEIGHT_AREAS[CODE] ?? [];
+  if (areas.length === 0) return [];
+  const file = new URL(`osm-heights-${CODE}.json`, CACHE);
+  let list = await readFile(file, 'utf8').then(JSON.parse, () => null);
+  if (!list) {
+    list = [];
+    for (const [as, aw, an, ae] of areas) {
+      const bb = `${as},${aw},${an},${ae}`;
+      const els = await overpass(`[out:json][timeout:200];(way["building"](${bb});way["building:part"](${bb}););out tags geom;`);
+      for (const el of els) {
+        const t = el.tags ?? {};
+        const levels = Number(t['building:levels']);
+        const height = parseFloat(t.height);
+        if (!(levels > 0) && !(height > 0)) continue;
+        if (t.building === 'roof' || t.building === 'bridge' || !el.geometry) continue;
+        list.push({ ring: el.geometry.map((p) => [p.lat, p.lon]), levels: levels > 0 ? levels : 0, height: height > 0 ? height : 0, part: !t.building });
+      }
+    }
+    await mkdir(CACHE, { recursive: true });
+    await writeFile(file, JSON.stringify(list));
+  }
+  for (const o of list) {
+    o.area = areaOf(o.ring);
+    o.box = [Math.min(...o.ring.map((p) => p[0])), Math.min(...o.ring.map((p) => p[1])), Math.max(...o.ring.map((p) => p[0])), Math.max(...o.ring.map((p) => p[1]))];
+    o.h = o.height > 0 ? o.height : o.levels * OSM_FLOOR + OSM_ROOF;
+  }
+  return list;
+}
+const inRing = (ring, lat, lon) => inside([ring.map(([la, lo]) => [lo, la])], lon, lat);
+/** 地理院の形（中心 clat, clon、面積 area）に重なる OSM の建物の高さ。中心を含むもののうち、面積がいちばん近いもの */
+function osmHeightOf(osm, clat, clon, area) {
+  let best = null;
+  let bestScore = Infinity;
+  for (const o of osm) {
+    if (clat < o.box[0] || clat > o.box[2] || clon < o.box[1] || clon > o.box[3]) continue;
+    if (!inRing(o.ring, clat, clon)) continue;
+    const score = Math.abs(Math.log(o.area / Math.max(area, 1)));
+    if (score < bestScore) (bestScore = score), (best = o);
+  }
+  return best;
+}
+
 // ---- 実行 ----
 const rings = await boundary();
 let s = Infinity;
@@ -463,6 +554,12 @@ console.log(`${NAME}: ${(x1 - x0 + 1) * (y1 - y0 + 1)} source tiles`);
   }
   await prepareDem(keys);
 }
+const osm = await osmHeights();
+if (osm.length > 0) console.log(`OSM: ${osm.length} buildings with levels`);
+const osmUsed = new Set();
+/** OSM_HEIGHT_AREAS の中の地理院の形（OSM から足す建物が重ならないか調べる） */
+const gsiInDetail = [];
+const inDetail = (lat, lon) => (OSM_HEIGHT_AREAS[CODE] ?? []).some(([as, aw, an, ae]) => lat >= as && lat <= an && lon >= aw && lon <= ae);
 // 建物を集めて、書き出すタイル（ズーム15）ごとに分ける
 const outTiles = new Map();
 const seen = new Set();
@@ -496,6 +593,7 @@ await Promise.all(
         clon /= outer.length;
         if (!inside(rings, clon, clat) || !inAreas(clat, clon)) continue;
         if (LANDMARKS.some(([la, lo, r]) => Math.hypot((la - clat) * MY, (lo - clon) * MY * Math.cos(clat * K)) < r)) continue;
+        if (LANDMARK_AREAS.some((ring) => inside([ring.map(([la, lo]) => [lo, la])], clon, clat))) continue;
         // タイルの境目で切れた建物が重ならないよう、同じ形は1回だけ
         const key = outer.map(([a, b]) => `${a.toFixed(6)},${b.toFixed(6)}`).join(';');
         if (seen.has(key)) continue;
@@ -514,13 +612,54 @@ await Promise.all(
         const id = `gsi_${CODE}_${clat.toFixed(6)}_${clon.toFixed(6)}`;
         const tile = `${Math.floor(tileX(clon, OUT_ZOOM))}/${Math.floor(tileY(clat, OUT_ZOOM))}`;
         if (!outTiles.has(tile)) outTiles.set(tile, []);
-        outTiles.get(tile).push({ id, ring: outer, base: base - SINK, height: heightOf(code, area, id) + SINK, code });
+        let height = heightOf(code, area, id);
+        if (osm.length > 0 && inDetail(clat, clon)) {
+          const las = outer.map((q) => q[0]);
+          const los = outer.map((q) => q[1]);
+          gsiInDetail.push({ ring: outer, box: [Math.min(...las), Math.min(...los), Math.max(...las), Math.max(...los)] });
+          const o = code === 3111 ? null : osmHeightOf(osm, clat, clon, area);
+          if (o) {
+            height = o.h;
+            osmUsed.add(o);
+          }
+        }
+        outTiles.get(tile).push({ id, ring: outer, base: base - SINK, height: height + SINK, code });
         total++;
       }
       if (++done % 50 === 0) console.log(`  ${done}/${jobs.length} source tiles, ${total} buildings`);
     }
   }),
 );
+// 地理院に無い OSM の建物（建て替えで新しく建ったビルなど）を足す。中心が地理院の形に入るもの・線路にかかるものは足さない
+let extra = 0;
+for (const o of osm) {
+  if (osmUsed.has(o) || o.part || o.levels < OSM_EXTRA_LEVELS) continue;
+  let ring = o.ring;
+  if (ring.length > 1 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1]) ring = ring.slice(0, -1);
+  if (ring.length < 3) continue;
+  const clat = ring.reduce((a, p) => a + p[0], 0) / ring.length;
+  const clon = ring.reduce((a, p) => a + p[1], 0) / ring.length;
+  if (!inside(rings, clon, clat) || !inAreas(clat, clon)) continue;
+  if (LANDMARKS.some(([la, lo, r]) => Math.hypot((la - clat) * MY, (lo - clon) * MY * Math.cos(clat * K)) < r)) continue;
+  if (LANDMARK_AREAS.some((lr) => inRing(lr, clat, clon))) continue;
+  const [bs, bw, bn, be] = o.box;
+  const overlaps = ({ ring: g, box: [gs, gw, gn, ge] }) =>
+    gs <= bn && gn >= bs && gw <= be && ge >= bw &&
+    (inRing(g, clat, clon) || g.some(([la, lo]) => inRing(ring, la, lo)) || ring.some(([la, lo]) => inRing(g, la, lo)));
+  if (gsiInDetail.some(overlaps)) continue;
+  if (nearRail([ring])) continue;
+  let base = Infinity;
+  for (const [lat, lon] of ring) base = Math.min(base, heightAt(lat, lon) ?? Infinity);
+  if (!Number.isFinite(base)) continue;
+  base += GEOID;
+  const id = `osm_${CODE}_${clat.toFixed(6)}_${clon.toFixed(6)}`;
+  const tile = `${Math.floor(tileX(clon, OUT_ZOOM))}/${Math.floor(tileY(clat, OUT_ZOOM))}`;
+  if (!outTiles.has(tile)) outTiles.set(tile, []);
+  outTiles.get(tile).push({ id, ring, base: base - SINK, height: o.h + SINK, code: 3102 });
+  total++;
+  extra++;
+}
+if (osm.length > 0) console.log(`OSM: ${osmUsed.size} heights used, ${extra} buildings added`);
 console.log(`${total} buildings (${dropped} on the tracks dropped) → ${outTiles.size} tiles`);
 
 // 書き出す：tileset.json（ズーム13 ごとのまとまりの下に、ズーム15 のタイル）
