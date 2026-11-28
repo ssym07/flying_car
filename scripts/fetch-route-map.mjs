@@ -109,7 +109,7 @@ for (const rel of relations.values()) {
     if (i >= 0 && stops[stops.length - 1] !== i) stops.push(i);
   }
   if (stops.length < 2) continue;
-  const base = (REF_NAMES[t.operator]?.[t.ref] ?? t['name:ja'] ?? t.name ?? t.ref ?? '')
+  const raw = (REF_NAMES[t.operator]?.[t.ref] ?? t['name:ja'] ?? t.name ?? t.ref ?? '')
     .replace(/[（(].*$/, '')
     .replace(/\s*[:：].*$/, '')
     .replace(/\s+\S*(→|->|⇒).*$/, '')
@@ -117,6 +117,10 @@ for (const rel of relations.values()) {
     // OpenStreetMap の綴りの誤り
     .replace(/^Osaka Metor/, 'Osaka Metro')
     .trim();
+  // 列車の名前のリレーション（九州新幹線のつばめ・みずほ）は、路線の名前にまとめる（SETTINGS.renameLines。駅の多い方が残る）
+  const rename = SETTINGS.renameLines?.[raw];
+  const base = rename?.name ?? raw;
+  if (rename?.colour) t.colour = rename.colour;
   if (!base) continue;
   // 環状線でないのに同じ駅へ戻ってくる並び（行きと帰りが1つのリレーションに入っている、終わりが遠くの駅へ飛ぶなど）は、
   // 戻ったところで切る。戻ったあと新しい駅へ進む（大江戸線の6の字）、近い駅で輪が閉じるものはそのまま。
@@ -139,7 +143,7 @@ for (const rel of relations.values()) {
     }
     if (stops.length < 2) continue;
   }
-  const key = `${t.operator ?? ''}|${base}`;
+  const key = rename ? `|${base}` : `${t.operator ?? ''}|${base}`;
   const prev = byLine.get(key);
   if (!prev || stops.length > prev.stops.length) byLine.set(key, { name: base, operator: t.operator ?? '', colour: t.colour, stops });
 }
