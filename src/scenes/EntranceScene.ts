@@ -42,7 +42,7 @@ const SPAN = { w: 140, h: 130 };
 /** 開いた時に見せる枠 (km)。これより引けない。関東・九州（福岡）・北海道は全体が入り、関西・中部は端がはみ出す（ドラッグで動かして見る） */
 const START_SPAN = { w: 90, h: 85 };
 /** 横に並べる組（REGION.entranceGroups）の間 (km) */
-const GROUP_GAP = 12;
+const GROUP_GAP = 6;
 /** 縮尺の定規のいちばん長い長さ (px) */
 const SCALE_BAR_PX = 160;
 
@@ -144,18 +144,58 @@ export class EntranceScene implements GameScene {
     this.lon0 = (w + e) / 2;
     let [x0, y0] = this.project(w, n);
     let [x1, y1] = this.project(e, s);
-    // 並べる組ごとの、地図の座標のずらし (km)。右へ GROUP_GAP km あけて、上下は福岡・佐賀のまん中にそろえる
+    // 並べる組ごとの、地図の座標のずらし (km)。右へ並べ、上下は形どうしがいちばん近づく所（右へ詰められる所）にずらす
+    // （福岡・佐賀は北の福津・東区のあたりが細いので、そこへ寄せると全体が狭くなり、開いた時に大きく描ける）
     const shift = new Map<object, [number, number]>();
     const gGroups = this.svg.querySelector('.groups')!;
-    const mainCy = (y0 + y1) / 2;
+    /** 高さ BAND km ごとの、いちばん右の x（置いた形） */
+    const BAND = 2;
+    const right = new Map<number, number>();
+    const addRight = (list: MuniData[], dx: number, dy: number): void => {
+      for (const m of list) {
+        for (const r of m.r) {
+          for (let i = 0; i < r.length; i += 2) {
+            const [x, y] = this.project(r[i], r[i + 1]);
+            const k = Math.floor((y + dy) / BAND);
+            for (const kk of [k - 1, k, k + 1]) right.set(kk, Math.max(right.get(kk) ?? -Infinity, x + dx));
+          }
+        }
+      }
+    };
+    addRight(main, 0, 0);
     for (const g of groups) {
       if (g.list.length === 0 || main.length === 0) continue;
       const [gw, gs, ge, gn] = bounds(g.list);
       const [gx0, gy0] = this.project(gw, gn);
       const [gx1, gy1] = this.project(ge, gs);
-      const dx = x1 + GROUP_GAP - gx0;
-      const dy = mainCy - (gy0 + gy1) / 2;
+      // 組の形の、高さごとのいちばん左の x
+      const left = new Map<number, number>();
+      for (const m of g.list) {
+        for (const r of m.r) {
+          for (let i = 0; i < r.length; i += 2) {
+            const [x, y] = this.project(r[i], r[i + 1]);
+            const k = Math.floor(y / BAND);
+            left.set(k, Math.min(left.get(k) ?? Infinity, x));
+          }
+        }
+      }
+      // 上下のずらし方を、組の上を全体の上にそろえる所から、下を全体の下にそろえる所まで試し、右へのずらしがいちばん小さいもの
+      let best: [number, number] | null = null;
+      const lo = y0 - gy0;
+      const hi = Math.max(lo, y1 - gy1);
+      for (let dy = lo; dy <= hi + 1e-6; dy += BAND) {
+        const ky = Math.round(dy / BAND);
+        let dx = -Infinity;
+        for (const [k, lx] of left) {
+          const rx = right.get(k + ky);
+          if (rx !== undefined) dx = Math.max(dx, rx + GROUP_GAP - lx);
+        }
+        if (dx === -Infinity) dx = x1 + GROUP_GAP - gx0;
+        if (!best || dx < best[0] - 0.5) best = [dx, ky * BAND];
+      }
+      const [dx, dy] = best!;
       shift.set(g, [dx, dy]);
+      addRight(g.list, dx, dy);
       // 組の上に、どこか（本当の位置）を書く
       const caption = document.createElementNS(SVG, 'text');
       caption.setAttribute('x', (gx0 + dx).toFixed(3));
@@ -163,7 +203,7 @@ export class EntranceScene implements GameScene {
       caption.setAttribute('class', 'group-caption');
       caption.textContent = g.caption;
       gGroups.appendChild(caption);
-      x1 = gx1 + dx;
+      x1 = Math.max(x1, gx1 + dx);
       y0 = Math.min(y0, gy0 + dy - 6);
       y1 = Math.max(y1, gy1 + dy);
     }
@@ -176,9 +216,12 @@ export class EntranceScene implements GameScene {
     this.full = { x: cx - fw / 2, y: cy - fh / 2, w: fw, h: fh };
     this.maxW = Math.max(START_SPAN.w, x1 - x0 + 20, ((y1 - y0 + 20) * START_SPAN.w) / START_SPAN.h);
     if (shift.size > 0) {
-      // 横に並べたワールドは、全部が入る縮尺で開く
-      const h = (this.maxW * START_SPAN.h) / START_SPAN.w;
-      this.view = { x: cx - this.maxW / 2, y: cy - h / 2, w: this.maxW, h };
+      // 横に並べたワールドは、全部が入る縮尺で開く（まわりは 3km だけあけ、地図の欄の縦横の比に合わせる）
+      const box = this.svg.getBoundingClientRect();
+      const aspect = box.width > 0 && box.height > 0 ? box.width / box.height : START_SPAN.w / START_SPAN.h;
+      const vw = Math.max(x1 - x0 + 6, (y1 - y0 + 6) * aspect);
+      this.maxW = Math.max(this.maxW, vw);
+      this.view = { x: cx - vw / 2, y: cy - vw / aspect / 2, w: vw, h: vw / aspect };
     } else {
       // 開いた時の中心はワールドの中心（梅田・名古屋など）。全体が枠に入る向きは全体のまん中、入らない向きは全体の外を見せすぎない
       const [ox, oy] = this.project(REGION.origin.lonDeg, REGION.origin.latDeg);
