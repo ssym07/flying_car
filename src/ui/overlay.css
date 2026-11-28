@@ -202,21 +202,11 @@ body {
   pointer-events: none;
 }
 
-/* はめ込み図（九州の鹿児島）の枠と説明 */
-.entrance-map .inset-frame {
-  fill: rgba(255, 255, 255, 0.025);
-  stroke: rgba(255, 255, 255, 0.35);
-  stroke-width: 1px;
-  stroke-dasharray: 4 3;
-  vector-effect: non-scaling-stroke;
-  pointer-events: none;
-}
-
-.entrance-map .inset-caption {
-  font-size: calc(var(--font, 1px) * 0.85);
-  fill: rgba(255, 255, 255, 0.55);
-  text-anchor: end;
-  dominant-baseline: text-before-edge;
+/* 横に並べた組（九州の熊本・鹿児島）の説明 */
+.entrance-map .group-caption {
+  font-size: var(--font, 1px);
+  fill: rgba(255, 255, 255, 0.6);
+  text-anchor: start;
   pointer-events: none;
 }
 

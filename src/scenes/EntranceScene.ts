@@ -41,6 +41,8 @@ const START_BACK = 300;
 const SPAN = { w: 140, h: 130 };
 /** 開いた時に見せる枠 (km)。これより引けない。関東・九州（福岡）・北海道は全体が入り、関西・中部は端がはみ出す（ドラッグで動かして見る） */
 const START_SPAN = { w: 90, h: 85 };
+/** 横に並べる組（REGION.entranceGroups）の間 (km) */
+const GROUP_GAP = 12;
 /** 縮尺の定規のいちばん長い長さ (px) */
 const SCALE_BAR_PX = 160;
 
@@ -74,7 +76,7 @@ export class EntranceScene implements GameScene {
       'title entrance',
       `
       <svg class="entrance-map" xmlns="${SVG}">
-        <g class="inset"></g><g class="munis"></g><g class="halls"></g><g class="labels"></g>
+        <g class="groups"></g><g class="munis"></g><g class="halls"></g><g class="labels"></g>
       </svg>
       <div class="entrance-head">
         <button type="button" class="entrance-back" data-back>‹ ホーム</button>
@@ -118,9 +120,10 @@ export class EntranceScene implements GameScene {
 
   private build(data: MuniData[]): void {
     if (!this.el || !this.svg) return;
-    // 離れた所の市町村（REGION.entranceInset）は、はめ込み図に描く。地図の範囲・開いた時の枠は、それ以外で決める
-    const inset = REGION.entranceInset;
-    const inInset = (d: MuniData): boolean => !!inset && d.p === inset.heading;
+    // 離れた所の市町村（REGION.entranceGroups：九州の熊本・鹿児島）は、ほかの市町村の右に同じ縮尺で横に並べる。
+    // 縮尺の基準（緯度経度の原点）は、それ以外の市町村（福岡・佐賀）で決める
+    const groups = (REGION.entranceGroups ?? []).map((g) => ({ ...g, list: data.filter((d) => g.headings.includes(d.p)) }));
+    const groupOf = (d: MuniData) => groups.find((g) => g.headings.includes(d.p));
     const bounds = (list: MuniData[]): [number, number, number, number] => {
       let [w, s, e, n] = [Infinity, Infinity, -Infinity, -Infinity];
       for (const m of list) {
@@ -135,12 +138,35 @@ export class EntranceScene implements GameScene {
       }
       return [w, s, e, n];
     };
-    const main = data.filter((d) => !inInset(d));
+    const main = data.filter((d) => !groupOf(d));
     const [w, s, e, n] = bounds(main.length > 0 ? main : data);
     this.lat0 = (s + n) / 2;
     this.lon0 = (w + e) / 2;
-    const [x0, y0] = this.project(w, n);
-    const [x1, y1] = this.project(e, s);
+    let [x0, y0] = this.project(w, n);
+    let [x1, y1] = this.project(e, s);
+    // 並べる組ごとの、地図の座標のずらし (km)。右へ GROUP_GAP km あけて、上下は福岡・佐賀のまん中にそろえる
+    const shift = new Map<object, [number, number]>();
+    const gGroups = this.svg.querySelector('.groups')!;
+    const mainCy = (y0 + y1) / 2;
+    for (const g of groups) {
+      if (g.list.length === 0 || main.length === 0) continue;
+      const [gw, gs, ge, gn] = bounds(g.list);
+      const [gx0, gy0] = this.project(gw, gn);
+      const [gx1, gy1] = this.project(ge, gs);
+      const dx = x1 + GROUP_GAP - gx0;
+      const dy = mainCy - (gy0 + gy1) / 2;
+      shift.set(g, [dx, dy]);
+      // 組の上に、どこか（本当の位置）を書く
+      const caption = document.createElementNS(SVG, 'text');
+      caption.setAttribute('x', (gx0 + dx).toFixed(3));
+      caption.setAttribute('y', (gy0 + dy - 2).toFixed(3));
+      caption.setAttribute('class', 'group-caption');
+      caption.textContent = g.caption;
+      gGroups.appendChild(caption);
+      x1 = gx1 + dx;
+      y0 = Math.min(y0, gy0 + dy - 6);
+      y1 = Math.max(y1, gy1 + dy);
+    }
     // どのワールドも同じ縮尺（いちばん広い大阪の東西 132km・愛知の南北 122km が入る枠）。狭いワールドはまわりが空く
     const cx = (x0 + x1) / 2;
     const cy = (y0 + y1) / 2;
@@ -149,42 +175,18 @@ export class EntranceScene implements GameScene {
     const fh = Math.max(SPAN.h, y1 - y0 + 20);
     this.full = { x: cx - fw / 2, y: cy - fh / 2, w: fw, h: fh };
     this.maxW = Math.max(START_SPAN.w, x1 - x0 + 20, ((y1 - y0 + 20) * START_SPAN.w) / START_SPAN.h);
-    // 開いた時の中心はワールドの中心（梅田・名古屋など）。全体が枠に入る向きは全体のまん中、入らない向きは全体の外を見せすぎない
-    const [ox, oy] = this.project(REGION.origin.lonDeg, REGION.origin.latDeg);
-    const center = (o: number, a: number, b: number, span: number): number =>
-      b - a <= span ? (a + b) / 2 : Math.min(Math.max(o, a + span / 2), b - span / 2);
-    const sx = center(ox, x0, x1, START_SPAN.w);
-    const sy = center(oy, y0, y1, START_SPAN.h);
-    this.view = { x: sx - START_SPAN.w / 2, y: sy - START_SPAN.h / 2, w: START_SPAN.w, h: START_SPAN.h };
-
-    // はめ込み図：開いた時の枠の右上に、縮めて置く。枠と説明を描く
-    let pin = (x: number, y: number): [number, number] => [x, y];
-    const insetData = data.filter(inInset);
-    if (inset && insetData.length > 0 && main.length > 0) {
-      const [iw, is, ie, inn] = bounds(insetData);
-      const [ix0, iy0] = this.project(iw, inn);
-      const [ix1, iy1] = this.project(ie, is);
-      const k = inset.scale;
-      const pad = 2;
-      const bw = (ix1 - ix0) * k + pad * 2;
-      const bh = (iy1 - iy0) * k + pad * 2;
-      const bx = this.view.x + this.view.w - bw - 2;
-      const by = this.view.y + 4;
-      pin = (x, y) => [bx + pad + (x - ix0) * k, by + pad + (y - iy0) * k];
-      const gInset = this.svg.querySelector('.inset')!;
-      const frame = document.createElementNS(SVG, 'rect');
-      frame.setAttribute('x', bx.toFixed(3));
-      frame.setAttribute('y', by.toFixed(3));
-      frame.setAttribute('width', bw.toFixed(3));
-      frame.setAttribute('height', bh.toFixed(3));
-      frame.setAttribute('class', 'inset-frame');
-      gInset.appendChild(frame);
-      const caption = document.createElementNS(SVG, 'text');
-      caption.setAttribute('x', (bx + bw).toFixed(3));
-      caption.setAttribute('y', (by + bh).toFixed(3));
-      caption.setAttribute('class', 'inset-caption');
-      caption.textContent = inset.caption;
-      gInset.appendChild(caption);
+    if (shift.size > 0) {
+      // 横に並べたワールドは、全部が入る縮尺で開く
+      const h = (this.maxW * START_SPAN.h) / START_SPAN.w;
+      this.view = { x: cx - this.maxW / 2, y: cy - h / 2, w: this.maxW, h };
+    } else {
+      // 開いた時の中心はワールドの中心（梅田・名古屋など）。全体が枠に入る向きは全体のまん中、入らない向きは全体の外を見せすぎない
+      const [ox, oy] = this.project(REGION.origin.lonDeg, REGION.origin.latDeg);
+      const center = (o: number, a: number, b: number, span: number): number =>
+        b - a <= span ? (a + b) / 2 : Math.min(Math.max(o, a + span / 2), b - span / 2);
+      const sx = center(ox, x0, x1, START_SPAN.w);
+      const sy = center(oy, y0, y1, START_SPAN.h);
+      this.view = { x: sx - START_SPAN.w / 2, y: sy - START_SPAN.h / 2, w: START_SPAN.w, h: START_SPAN.h };
     }
 
     const gMunis = this.svg.querySelector('.munis')!;
@@ -196,7 +198,9 @@ export class EntranceScene implements GameScene {
     for (const d of data) {
       const at = (lon: number, lat: number): [number, number] => {
         const [x, y] = this.project(lon, lat);
-        return inInset(d) ? pin(x, y) : [x, y];
+        const g = groupOf(d);
+        const sh = g && shift.get(g);
+        return sh ? [x + sh[0], y + sh[1]] : [x, y];
       };
       let bx0 = Infinity;
       let by0 = Infinity;
