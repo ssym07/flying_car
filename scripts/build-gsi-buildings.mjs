@@ -41,6 +41,11 @@ const LANDMARK_AREAS = [
   [[31.582598, 130.542396], [31.582478, 130.543196], [31.58308, 130.54332], [31.5832, 130.542521]],
   // 駅の南の線路わきの赤白の鉄塔の土台の建物
   [[31.5825652, 130.5410305], [31.5822535, 130.5409768], [31.5822375, 130.5411324], [31.5825424, 130.5411941]],
+  // 鹿児島県立甲南高校の校舎（U の字）・体育館・西の棟・南東の別棟
+  [[31.578483, 130.547106], [31.579211, 130.547128], [31.579256, 130.547106], [31.579283, 130.547064], [31.579489, 130.545915], [31.578762, 130.545704], [31.578726, 130.545841], [31.579373, 130.546031], [31.579211, 130.54698], [31.579175, 130.547012], [31.578645, 130.54699], [31.578654, 130.546917], [31.578483, 130.546927]],
+  [[31.578259, 130.546179], [31.577962, 130.546084], [31.578088, 130.545493], [31.578393, 130.545599]],
+  [[31.578717, 130.545841], [31.578753, 130.545672], [31.578492, 130.545578], [31.578447, 130.545757]],
+  [[31.578384, 130.547159], [31.578402, 130.547085], [31.578357, 130.547064], [31.578393, 130.546927], [31.578375, 130.546906], [31.578393, 130.546843], [31.578259, 130.54679], [31.578187, 130.547064]],
   // 南国センタービル
   [[31.582733, 130.5438], [31.582707, 130.543971], [31.58237, 130.543901], [31.582416, 130.543508], [31.583072, 130.543644], [31.583117, 130.543869], [31.583007, 130.54398], [31.5829, 130.543835]],
 ];
@@ -53,6 +58,34 @@ const OSM_HEIGHT_AREAS = {
   // 鹿児島中央駅のまわりから天文館まで
   46201: [[31.574, 130.53, 31.596, 130.562]],
 };
+/**
+ * 地理院の形 ring が LANDMARK_AREAS に入るか：形の中を 2m おきに調べ、半分以上が輪の中なら入る
+ * （U・L の字の建物は中心が中庭に落ちるので、中心だけでは見ない）
+ */
+const landmarkBoxes = LANDMARK_AREAS.map((r) => [Math.min(...r.map((p) => p[0])), Math.min(...r.map((p) => p[1])), Math.max(...r.map((p) => p[0])), Math.max(...r.map((p) => p[1]))]);
+function inLandmarkArea(ring) {
+  const las = ring.map((p) => p[0]);
+  const los = ring.map((p) => p[1]);
+  const [s0, w0, n0, e0] = [Math.min(...las), Math.min(...los), Math.max(...las), Math.max(...los)];
+  const hits = LANDMARK_AREAS.filter((_, i) => {
+    const [s1, w1, n1, e1] = landmarkBoxes[i];
+    return s0 <= n1 && n0 >= s1 && w0 <= e1 && e0 >= w1;
+  });
+  if (hits.length === 0) return false;
+  const asLonLat = [ring.map(([la, lo]) => [lo, la])];
+  const step = 2 / MY;
+  const stepLon = step / Math.cos(s0 * K);
+  let total = 0;
+  let inArea = 0;
+  for (let la = s0 + step / 2; la < n0; la += step) {
+    for (let lo = w0 + stepLon / 2; lo < e0; lo += stepLon) {
+      if (!inside(asLonLat, lo, la)) continue;
+      total++;
+      if (hits.some((r) => inside([r.map(([a, b]) => [b, a])], lo, la))) inArea++;
+    }
+  }
+  return total > 0 && inArea * 2 >= total;
+}
 /** OSM の 1 階の高さ (m) と、屋上の手すり・機械室の分 */
 const OSM_FLOOR = 3.3;
 const OSM_ROOF = 1.5;
@@ -593,7 +626,7 @@ await Promise.all(
         clon /= outer.length;
         if (!inside(rings, clon, clat) || !inAreas(clat, clon)) continue;
         if (LANDMARKS.some(([la, lo, r]) => Math.hypot((la - clat) * MY, (lo - clon) * MY * Math.cos(clat * K)) < r)) continue;
-        if (LANDMARK_AREAS.some((ring) => inside([ring.map(([la, lo]) => [lo, la])], clon, clat))) continue;
+        if (inLandmarkArea(outer)) continue;
         // タイルの境目で切れた建物が重ならないよう、同じ形は1回だけ
         const key = outer.map(([a, b]) => `${a.toFixed(6)},${b.toFixed(6)}`).join(';');
         if (seen.has(key)) continue;
@@ -641,7 +674,7 @@ for (const o of osm) {
   const clon = ring.reduce((a, p) => a + p[1], 0) / ring.length;
   if (!inside(rings, clon, clat) || !inAreas(clat, clon)) continue;
   if (LANDMARKS.some(([la, lo, r]) => Math.hypot((la - clat) * MY, (lo - clon) * MY * Math.cos(clat * K)) < r)) continue;
-  if (LANDMARK_AREAS.some((lr) => inRing(lr, clat, clon))) continue;
+  if (inLandmarkArea(ring)) continue;
   const [bs, bw, bn, be] = o.box;
   const overlaps = ({ ring: g, box: [gs, gw, gn, ge] }) =>
     gs <= bn && gn >= bs && gw <= be && ge >= bw &&

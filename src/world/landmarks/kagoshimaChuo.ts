@@ -17,6 +17,9 @@ import { beam } from './fukuokaTower';
  *   角の丸いガラスと白い帯の 7 階の低層部の上に、角の丸い 100m の住まいの塔。駅とのデッキ、南国センタービルとのデッキ
  * - 南国センタービル：Li-Ka の東。白い横の帯とガラスの 9 階、北東の角を斜めに落とす
  * - 駅の南の線路わきの赤白の鉄塔（通信の塔）：白い 3 階の建物の屋上から、高さ 62m まで
+ * - 鹿児島県立甲南高校（駅の南東 900m）：南に開いた U の字の白い 4 階の校舎（北東の角は丸く、屋上に小さなドーム、
+ *   屋根は茶色い屋上緑化）、南西のかまぼこ屋根の体育館、西の小さな棟、南東の別棟。運動場は地面の航空写真のまま
+ *   （甲南高校だけは x = 東、z = 南）
  */
 export type KagoshimaKey =
   | 'amuBlack'
@@ -36,7 +39,10 @@ export type KagoshimaKey =
   | 'nangoku'
   | 'railGlass'
   | 'deck'
-  | 'green';
+  | 'green'
+  | 'school'
+  | 'roofGarden'
+  | 'gymRoof';
 export type KagoshimaParts = Partial<Record<KagoshimaKey, THREE.BufferGeometry>>;
 
 type P2 = [number, number];
@@ -525,6 +531,104 @@ export function buildRadioTower(cx: number): KagoshimaParts {
   return finish(out);
 }
 
+// ---------------------------------------------------------------- 甲南高校
+
+const SCHOOL_H = 15.6;
+const GYM_EAVE = 11.5;
+const GYM_RISE = 7.5;
+
+/** OSM の外形（x = 東, y = 北, m）を建物の平面 (x, z) にする */
+const northUp = (pts: P2[]): P2[] => pts.map(([x, y]) => [x, -y]);
+
+/**
+ * 甲南高校。中心 (cx, 0, 0) は北緯 31.5786・東経 130.5464、x = 東、z = 南
+ */
+export function buildKonan(cx: number): KagoshimaParts {
+  const out: Lists = {};
+  // ---- U の字の校舎（西・北・東の棟） ----
+  const u = northUp([
+    [67, -13], [69, 64], [68, 69], [66, 72], [63, 76], [-46, 99], [-66, 18], [-53, 14], [-35, 86],
+    [55, 68], [58, 64], [56, 5], [49, 6], [50, -13],
+  ]);
+  prism(out, 'school', cx, u, 0, SCHOOL_H, 3, 3.9);
+  prism(out, 'white', cx, offset(u, 0.25), SCHOOL_H - 0.6, SCHOOL_H + 0.9, 3, 3.9);
+  cap(out, 'roofTop', cx, u, SCHOOL_H);
+  // 屋上緑化（棟ごとに縁を残して）
+  for (const wing of [
+    [[-62, 22], [-56, 20], [-41, 88], [-46, 94]],
+    [[-36, 90], [56, 72], [60, 75], [-40, 95]],
+    [[53, 0], [64, -9], [65, 62], [59, 64]],
+  ] as P2[][]) {
+    cap(out, 'roofGarden', cx, northUp(wing), SCHOOL_H + 0.08);
+  }
+  // 北東の丸い角：半円の塔と、屋上の小さなドーム
+  const corner = new THREE.CylinderGeometry(6.5, 6.5, SCHOOL_H + 2.2, 24, 1, false).toNonIndexed().translate(cx + 61, (SCHOOL_H + 2.2) / 2, -70);
+  add(out, 'white', corner);
+  const dome = new THREE.SphereGeometry(4.2, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).toNonIndexed().translate(cx + 61, SCHOOL_H + 2.2, -70);
+  add(out, 'white', dome);
+  // 屋上の階段室
+  for (const [x, y] of [
+    [-50, 60],
+    [10, 82],
+    [60, 30],
+  ]) {
+    box(out, 'white', cx + x - 3.5, cx + x + 3.5, SCHOOL_H, SCHOOL_H + 3.2, -y - 3.5, -y + 3.5);
+  }
+  // ---- 西の小さな棟・南東の別棟 ----
+  const west = northUp([[-53, 13], [-69, 17], [-78, -12], [-61, -17]]);
+  prism(out, 'school', cx, west, 0, 12, 3, 3.9);
+  prism(out, 'white', cx, offset(west, 0.25), 11.4, 12.8, 3, 3.9);
+  cap(out, 'roofTop', cx, west, 12);
+  const annex = northUp([[72, -24], [65, -22], [63, -27], [50, -23], [48, -25], [42, -23], [37, -38], [63, -46]]);
+  prism(out, 'school', cx, annex, 0, 11.7, 3, 3.9);
+  prism(out, 'white', cx, offset(annex, 0.25), 11.1, 12.5, 3, 3.9);
+  cap(out, 'roofTop', cx, annex, 11.7);
+
+  // ---- 体育館：長い辺の向きに弧を描くかまぼこ屋根 ----
+  const A = new THREE.Vector2(-76, 23); // (x, z)：北西の角
+  const L = new THREE.Vector2(-21, 38).sub(A); // 長い辺（東へ）
+  const S = new THREE.Vector2(-86, 57).sub(A); // 短い辺（南へ）
+  const at = (uu: number, vv: number, y: number) => V(cx + A.x + L.x * uu + S.x * vv, y, A.y + L.y * uu + S.y * vv);
+  const gymPts: P2[] = [
+    [A.x, A.y],
+    [A.x + L.x, A.y + L.y],
+    [A.x + L.x + S.x, A.y + L.y + S.y],
+    [A.x + S.x, A.y + S.y],
+  ];
+  prism(out, 'school', cx, gymPts, 0, GYM_EAVE, 3, 3.9);
+  const N = 24;
+  const roofY = (uu: number) => GYM_EAVE + GYM_RISE * Math.sin(Math.PI * uu);
+  const roof: number[] = [];
+  const gable: number[] = [];
+  for (let i = 0; i < N; i++) {
+    const u0 = i / N;
+    const u1 = (i + 1) / N;
+    // 屋根は少し張り出す（vv を -0.03〜1.03）
+    const a = at(u0, -0.03, roofY(u0));
+    const b = at(u1, -0.03, roofY(u1));
+    const c = at(u1, 1.03, roofY(u1));
+    const d = at(u0, 1.03, roofY(u0));
+    roof.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, a.x, a.y, a.z, c.x, c.y, c.z, d.x, d.y, d.z);
+    // 長い辺の壁の、軒から屋根までの弧の部分
+    for (const vv of [0, 1]) {
+      const p0 = at(u0, vv, GYM_EAVE);
+      const p1 = at(u1, vv, GYM_EAVE);
+      const q1 = at(u1, vv, roofY(u1));
+      const q0 = at(u0, vv, roofY(u0));
+      gable.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z, q1.x, q1.y, q1.z, p0.x, p0.y, p0.z, q1.x, q1.y, q1.z, q0.x, q0.y, q0.z);
+    }
+  }
+  const roofG = new THREE.BufferGeometry();
+  roofG.setAttribute('position', new THREE.Float32BufferAttribute(roof, 3));
+  roofG.computeVertexNormals();
+  add(out, 'gymRoof', roofG);
+  const gableG = new THREE.BufferGeometry();
+  gableG.setAttribute('position', new THREE.Float32BufferAttribute(gable, 3));
+  gableG.computeVertexNormals();
+  add(out, 'white', gableG);
+  return finish(out);
+}
+
 // ---------------------------------------------------------------- 材質
 
 function canvasMaterial(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): THREE.MeshStandardMaterial {
@@ -713,5 +817,23 @@ export function createKagoshimaChuoMaterials(): Record<KagoshimaKey, THREE.MeshS
     railGlass: flat(0xcfe3ee, { roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.45 }),
     deck: flat(0xcfcfc9, { roughness: 0.8 }),
     green: flat(0x5f7f45, { roughness: 0.95 }),
+    // 校舎：白い壁に、階ごとの横長の窓（白い桟）
+    school: facadeMaterial(
+      (g, W, H) => {
+        g.fillStyle = '#eef0ec';
+        g.fillRect(0, 0, W, H);
+        g.fillStyle = '#5f7486';
+        g.fillRect(0, H * 0.3, W, H * 0.45);
+        g.fillStyle = 'rgba(190,210,225,0.35)';
+        g.fillRect(0, H * 0.3, W, H * 0.15);
+        g.fillStyle = '#eef0ec';
+        g.fillRect(0, H * 0.3, 3, H * 0.45);
+        g.fillRect(W / 2, H * 0.3, 2, H * 0.45);
+      },
+      0.6,
+      0,
+    ),
+    roofGarden: flat(0x8d7a55, { roughness: 1 }),
+    gymRoof: flat(0xcbd8d0, { roughness: 0.5, metalness: 0.2 }),
   };
 }

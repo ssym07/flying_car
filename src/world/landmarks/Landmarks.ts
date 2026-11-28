@@ -234,6 +234,7 @@ import {
   buildLika,
   buildNangoku,
   buildRadioTower,
+  buildKonan,
   createKagoshimaChuoMaterials,
 } from './kagoshimaChuo';
 
@@ -1008,6 +1009,14 @@ const LANDMARKS: Landmark[] = [
     ...around(31.582395, 130.54108, KAGOSHIMA_CHUO_DEG),
     front: -1,
     build: (length) => kagoshimaGroup(buildRadioTower(length / 2)),
+  },
+  {
+    // 鹿児島県立甲南高校（校舎・体育館。地理院の建物は LANDMARK_AREAS で作らない）。x = 東、z = 南
+    gmlId: '',
+    noLights: true,
+    ...around(31.5786, 130.5464, 0),
+    front: -1,
+    build: (length) => kagoshimaGroup(buildKonan(length / 2)),
   },
   {
     // 南国センタービル
