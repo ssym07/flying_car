@@ -55,6 +55,7 @@ export class World {
   private readonly atmosphere: Atmosphere;
   private readonly labels: Labels;
   private readonly groundPoint = new THREE.Vector3();
+  private readonly groundUp = new THREE.Vector3();
   private readonly postFX: PostFX;
   private readonly shadows: Shadows;
 
@@ -170,9 +171,16 @@ export class World {
     const camera = this.camera.position;
     const latLon = this.terrain.toLatLon(camera);
     if (!latLon) return;
-    const y = this.terrain.toLocal(latLon.lat, latLon.lon, GROUND_ELEVATION, this.groundPoint).y;
-    // 格子の線が滑って見えないよう、横は格子の間隔に揃えて動かす
-    this.ground.position.set(Math.round(camera.x / 50) * 50, y, Math.round(camera.z / 50) * 50);
+    const g = this.terrain.toLocal(latLon.lat, latLon.lon, GROUND_ELEVATION, this.groundPoint);
+    // 原点から離れた所（九州の鹿児島は博多から 230km、傾き 2°）では、地面はローカル座標の水平から傾いている。
+    // 水平のままだと、原点から遠ざかる向きの先で地形が平面の下に沈み、格子が地形と建物を隠すので、平面をその場所の鉛直に合わせる
+    const up = this.terrain.toLocal(latLon.lat, latLon.lon, GROUND_ELEVATION + 1000, this.groundUp).sub(g).normalize();
+    this.ground.quaternion.setFromUnitVectors(UP, up);
+    // 格子の線が滑って見えないよう、横は格子の間隔に揃えて動かす（高さは、その横の位置で傾いた平面に乗るように）
+    const x = Math.round(camera.x / 50) * 50;
+    const z = Math.round(camera.z / 50) * 50;
+    const y = g.y - (up.x * (x - g.x) + up.z * (z - g.z)) / up.y;
+    this.ground.position.set(x, y, z);
   }
 
   /** ローカル座標 → 緯度経度（度）。座標変換が決まる前は null */
@@ -198,6 +206,8 @@ export class World {
     this.postFX.render(this.scene, this.camera);
   }
 }
+
+const UP = new THREE.Vector3(0, 1, 0);
 
 /** 地形の外側に敷く平面。速度感が出るようにグリッドを重ねる */
 function buildGround(): THREE.Group {
