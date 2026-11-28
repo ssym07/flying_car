@@ -202,6 +202,24 @@ body {
   pointer-events: none;
 }
 
+/* はめ込み図（九州の鹿児島）の枠と説明 */
+.entrance-map .inset-frame {
+  fill: rgba(255, 255, 255, 0.025);
+  stroke: rgba(255, 255, 255, 0.35);
+  stroke-width: 1px;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.entrance-map .inset-caption {
+  font-size: calc(var(--font, 1px) * 0.85);
+  fill: rgba(255, 255, 255, 0.55);
+  text-anchor: end;
+  dominant-baseline: text-before-edge;
+  pointer-events: none;
+}
+
 .entrance-map .labels text.hidden {
   display: none;
 }

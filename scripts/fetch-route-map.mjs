@@ -268,6 +268,8 @@ for (const { name, colour, stops } of kept) {
  * 隣の駅どうしの最短の道を探し、間引いて、路線の 4 つ目の要素 { k: [x, y, x, y, ...] }（ids[k-1] → ids[k] の間の点）にする。
  * 点の位置は駅と同じ「中心から外へ広げる」形にし、両端の駅が模式図で動いた分を、道の長さの割合でなめらかに足す
  */
+/** 新幹線の路線（路線図の名前。九州はリレーションの名前が列車の名前） */
+const HIGHSPEED_LINE = /新幹線|^(つばめ|みずほ|さくら|のぞみ|ひかり|こだま|はやぶさ|はやて|こまち|やまびこ|なすの|つばさ|とき|たにがわ|かがやき|はくたか|あさま|つるぎ)$/;
 async function addTrackShapes(geo, pos, geoW) {
   const RAILS = regionPath('data/cache/route-map-rails.json');
   let rails = await readFile(RAILS, 'utf8').then(JSON.parse, () => null);
@@ -294,8 +296,10 @@ async function addTrackShapes(geo, pos, geoW) {
   // 線路の網：点（地理の km）と隣の点
   const pt = new Map();
   for (const el of rails) if (el.type === 'node') pt.set(el.id, [el.lon * 111.32 * cos0, -el.lat * 110.95, el.lat, el.lon]);
-  const adj = new Map();
-  const link = (a, b) => {
+  // 新幹線と在来線は別の網にする（つながっていないので、駅を違う方の線路に合わせると道が見つからず、まっすぐな線になる）
+  const isHighspeedWay = (t = {}) => t.highspeed === 'yes' || /新幹線/.test(t.name ?? '');
+  const nets = [false, true].map(() => ({ adj: new Map(), cells: new Map() }));
+  const link = (adj, a, b) => {
     const pa = pt.get(a);
     const pb = pt.get(b);
     if (!pa || !pb) return;
@@ -305,37 +309,42 @@ async function addTrackShapes(geo, pos, geoW) {
     adj.get(a).push([b, d]);
     adj.get(b).push([a, d]);
   };
-  for (const el of rails) if (el.type === 'way') for (let k = 1; k < el.nodes.length; k++) link(el.nodes[k - 1], el.nodes[k]);
-  // 駅にいちばん近い線路の点（SNAP_KM 以内）
-  const SNAP_KM = 0.8;
-  const cells = new Map();
-  for (const id of adj.keys()) {
-    const [x, y] = pt.get(id);
-    const key = `${Math.floor(x)},${Math.floor(y)}`;
-    if (!cells.has(key)) cells.set(key, []);
-    cells.get(key).push(id);
+  for (const el of rails) {
+    if (el.type !== 'way') continue;
+    const { adj } = nets[isHighspeedWay(el.tags) ? 1 : 0];
+    for (let k = 1; k < el.nodes.length; k++) link(adj, el.nodes[k - 1], el.nodes[k]);
   }
-  const snap = ([, lat, lon]) => {
+  // 駅のまわり（SNAP_KM 以内）の線路の点。全部を出発点・着く点にして、上下線や並んだ別の線路のどれからでも探せるようにする
+  const SNAP_KM = 0.8;
+  const SNAP_COST = 4;
+  for (const { adj, cells } of nets) {
+    for (const id of adj.keys()) {
+      const [x, y] = pt.get(id);
+      const key = `${Math.floor(x)},${Math.floor(y)}`;
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(id);
+    }
+  }
+  const snap = ([, lat, lon], { cells }) => {
     const x = lon * 111.32 * cos0;
     const y = -lat * 110.95;
-    let best = null;
-    let bd = SNAP_KM;
+    const near = new Map();
     for (let i = Math.floor(x) - 1; i <= Math.floor(x) + 1; i++) {
       for (let j = Math.floor(y) - 1; j <= Math.floor(y) + 1; j++) {
         for (const id of cells.get(`${i},${j}`) ?? []) {
           const d = Math.hypot(pt.get(id)[0] - x, pt.get(id)[1] - y);
-          if (d < bd) ((bd = d), (best = id));
+          if (d < SNAP_KM) near.set(id, d);
         }
       }
     }
-    return best;
+    return near.size > 0 ? near : null;
   };
-  const snapped = outStations.map(snap);
-  /** 最短の道（ダイクストラ。limit km より長くなったらあきらめる） */
-  const path = (from, to, limit) => {
-    const dist = new Map([[from, 0]]);
+  const snapped = nets.map((net) => outStations.map((s) => snap(s, net)));
+  /** 最短の道（ダイクストラ。from・to は 点 → 駅からの距離。limit km より長くなったらあきらめる） */
+  const path = (adj, from, to, limit) => {
+    const dist = new Map();
     const prev = new Map();
-    const heap = [[0, from]];
+    const heap = [];
     const push = (item) => {
       heap.push(item);
       for (let i = heap.length - 1; i > 0; ) {
@@ -363,15 +372,21 @@ async function addTrackShapes(geo, pos, geoW) {
       }
       return top;
     };
+    // 駅から離れた点は長く数える（なるべく駅のそばの点から出て、駅のそばの点に着く）
+    for (const [id, d] of from) {
+      dist.set(id, d * SNAP_COST);
+      push([d * SNAP_COST, id]);
+    }
+    let best = null;
+    let bestD = Infinity;
     while (heap.length > 0) {
       const [d, id] = pop();
       if (d > (dist.get(id) ?? Infinity)) continue;
-      if (id === to) {
-        const out = [to];
-        while (out[out.length - 1] !== from) out.push(prev.get(out[out.length - 1]));
-        return out.reverse();
+      if (d >= bestD || d > limit) break;
+      if (to.has(id) && d + to.get(id) * SNAP_COST < bestD) {
+        bestD = d + to.get(id) * SNAP_COST;
+        best = id;
       }
-      if (d > limit) return null;
       for (const [nb, w] of adj.get(id) ?? []) {
         const nd = d + w;
         if (nd < (dist.get(nb) ?? Infinity)) {
@@ -381,7 +396,10 @@ async function addTrackShapes(geo, pos, geoW) {
         }
       }
     }
-    return null;
+    if (best == null) return null;
+    const out = [best];
+    while (prev.has(out[out.length - 1])) out.push(prev.get(out[out.length - 1]));
+    return out.reverse();
   };
   /** 間引き（ダグラス・ポイカー、広げた後の km） */
   const simplify = (p, tol) => {
@@ -406,13 +424,16 @@ async function addTrackShapes(geo, pos, geoW) {
     for (let k = 1; k < ids.length; k++) {
       const a = ids[k - 1];
       const b = ids[k];
-      if (Math.max(geoW[a], geoW[b]) === 0 || snapped[a] == null || snapped[b] == null) continue;
-      const key = `${a}-${b}`;
+      const hs = HIGHSPEED_LINE.test(line[0]) ? 1 : 0;
+      if (Math.max(geoW[a], geoW[b]) === 0 || snapped[hs][a] == null || snapped[hs][b] == null) continue;
+      const key = `${hs}:${a}-${b}`;
       if (!done.has(key)) {
         const [, la, lo] = outStations[a];
         const [, lb, lob] = outStations[b];
         const straight = Math.hypot((lo - lob) * 111.32 * cos0, (la - lb) * 110.95);
-        const nodesOnPath = path(snapped[a], snapped[b], straight * 2 + 3);
+        // 両方の駅のまわりにある点は、近い方の駅にだけ付ける（駅が近いと、同じ点から同じ点への長さ 0 の道になる）
+        const near = (mine, other) => new Map([...mine].filter(([id, d]) => !(other.get(id) < d)));
+        const nodesOnPath = path(nets[hs].adj, near(snapped[hs][a], snapped[hs][b]), near(snapped[hs][b], snapped[hs][a]), straight * 2 + 3);
         let pts = null;
         if (nodesOnPath && nodesOnPath.length > 2) {
           // 道の長さの割合 t で、両端の駅の模式図でのずれを足す
@@ -434,14 +455,14 @@ async function addTrackShapes(geo, pos, geoW) {
           if (s.length > 2) pts = s.slice(1, -1).flatMap(([x, y]) => [+x.toFixed(3), +y.toFixed(3)]);
         }
         done.set(key, pts);
-        done.set(`${b}-${a}`, pts && reversePairs(pts));
+        done.set(`${hs}:${b}-${a}`, pts && reversePairs(pts));
       }
       const pts = done.get(key);
       if (pts) ((via[k] = pts), count++);
     }
     if (Object.keys(via).length > 0) line[3] = via;
   }
-  console.log(`track shapes: ${count} segments, ${adj.size} rail nodes`);
+  console.log(`track shapes: ${count} segments, ${nets[0].adj.size} + ${nets[1].adj.size} rail nodes（在来線 + 新幹線）`);
 }
 const reversePairs = (pts) => {
   const out = [];

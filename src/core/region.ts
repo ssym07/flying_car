@@ -21,6 +21,11 @@ export interface Region {
   prefectures: string[];
   /** 駅名の検索欄の例 */
   searchExample: string;
+  /**
+   * エントランスの地図で、離れた所の市町村を別の枠（はめ込み図）に縮めて、開いた時の枠の右上に描く（九州の鹿児島）。
+   * heading は一覧の見出し（都道府県）、scale は縮める割合、caption は枠に付ける説明
+   */
+  entranceInset?: { heading: string; scale: number; caption: string };
 }
 
 export const REGIONS: Record<Region['id'], Region> = {
@@ -54,6 +59,8 @@ export const REGIONS: Record<Region['id'], Region> = {
     // 福岡県・佐賀県・鹿児島県（鹿児島市・姶良市・霧島市）
     prefectures: ['40', '41', '46'],
     searchExample: '天神',
+    // 鹿児島は福岡の約 230km 南なので、福岡の地図の右上に 2/5 の縮尺で描く
+    entranceInset: { heading: '鹿児島県', scale: 0.4, caption: '鹿児島（約 230km 南・縮尺 2/5）' },
   },
   chubu: {
     id: 'chubu',

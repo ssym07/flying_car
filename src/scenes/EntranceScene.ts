@@ -74,7 +74,7 @@ export class EntranceScene implements GameScene {
       'title entrance',
       `
       <svg class="entrance-map" xmlns="${SVG}">
-        <g class="munis"></g><g class="halls"></g><g class="labels"></g>
+        <g class="inset"></g><g class="munis"></g><g class="halls"></g><g class="labels"></g>
       </svg>
       <div class="entrance-head">
         <button type="button" class="entrance-back" data-back>‹ ホーム</button>
@@ -118,17 +118,25 @@ export class EntranceScene implements GameScene {
 
   private build(data: MuniData[]): void {
     if (!this.el || !this.svg) return;
-    let [w, s, e, n] = [Infinity, Infinity, -Infinity, -Infinity];
-    for (const m of data) {
-      for (const r of m.r) {
-        for (let i = 0; i < r.length; i += 2) {
-          w = Math.min(w, r[i]);
-          e = Math.max(e, r[i]);
-          s = Math.min(s, r[i + 1]);
-          n = Math.max(n, r[i + 1]);
+    // 離れた所の市町村（REGION.entranceInset）は、はめ込み図に描く。地図の範囲・開いた時の枠は、それ以外で決める
+    const inset = REGION.entranceInset;
+    const inInset = (d: MuniData): boolean => !!inset && d.p === inset.heading;
+    const bounds = (list: MuniData[]): [number, number, number, number] => {
+      let [w, s, e, n] = [Infinity, Infinity, -Infinity, -Infinity];
+      for (const m of list) {
+        for (const r of m.r) {
+          for (let i = 0; i < r.length; i += 2) {
+            w = Math.min(w, r[i]);
+            e = Math.max(e, r[i]);
+            s = Math.min(s, r[i + 1]);
+            n = Math.max(n, r[i + 1]);
+          }
         }
       }
-    }
+      return [w, s, e, n];
+    };
+    const main = data.filter((d) => !inInset(d));
+    const [w, s, e, n] = bounds(main.length > 0 ? main : data);
     this.lat0 = (s + n) / 2;
     this.lon0 = (w + e) / 2;
     const [x0, y0] = this.project(w, n);
@@ -149,6 +157,36 @@ export class EntranceScene implements GameScene {
     const sy = center(oy, y0, y1, START_SPAN.h);
     this.view = { x: sx - START_SPAN.w / 2, y: sy - START_SPAN.h / 2, w: START_SPAN.w, h: START_SPAN.h };
 
+    // はめ込み図：開いた時の枠の右上に、縮めて置く。枠と説明を描く
+    let pin = (x: number, y: number): [number, number] => [x, y];
+    const insetData = data.filter(inInset);
+    if (inset && insetData.length > 0 && main.length > 0) {
+      const [iw, is, ie, inn] = bounds(insetData);
+      const [ix0, iy0] = this.project(iw, inn);
+      const [ix1, iy1] = this.project(ie, is);
+      const k = inset.scale;
+      const pad = 2;
+      const bw = (ix1 - ix0) * k + pad * 2;
+      const bh = (iy1 - iy0) * k + pad * 2;
+      const bx = this.view.x + this.view.w - bw - 2;
+      const by = this.view.y + 4;
+      pin = (x, y) => [bx + pad + (x - ix0) * k, by + pad + (y - iy0) * k];
+      const gInset = this.svg.querySelector('.inset')!;
+      const frame = document.createElementNS(SVG, 'rect');
+      frame.setAttribute('x', bx.toFixed(3));
+      frame.setAttribute('y', by.toFixed(3));
+      frame.setAttribute('width', bw.toFixed(3));
+      frame.setAttribute('height', bh.toFixed(3));
+      frame.setAttribute('class', 'inset-frame');
+      gInset.appendChild(frame);
+      const caption = document.createElementNS(SVG, 'text');
+      caption.setAttribute('x', (bx + bw).toFixed(3));
+      caption.setAttribute('y', (by + bh).toFixed(3));
+      caption.setAttribute('class', 'inset-caption');
+      caption.textContent = inset.caption;
+      gInset.appendChild(caption);
+    }
+
     const gMunis = this.svg.querySelector('.munis')!;
     const gHalls = this.svg.querySelector('.halls')!;
     const gLabels = this.svg.querySelector('.labels')!;
@@ -156,6 +194,10 @@ export class EntranceScene implements GameScene {
     list.innerHTML = '';
     let pref = '';
     for (const d of data) {
+      const at = (lon: number, lat: number): [number, number] => {
+        const [x, y] = this.project(lon, lat);
+        return inInset(d) ? pin(x, y) : [x, y];
+      };
       let bx0 = Infinity;
       let by0 = Infinity;
       let bx1 = -Infinity;
@@ -164,7 +206,7 @@ export class EntranceScene implements GameScene {
         .map((r) => {
           let out = '';
           for (let i = 0; i < r.length; i += 2) {
-            const [x, y] = this.project(r[i], r[i + 1]);
+            const [x, y] = at(r[i], r[i + 1]);
             bx0 = Math.min(bx0, x);
             bx1 = Math.max(bx1, x);
             by0 = Math.min(by0, y);
@@ -179,14 +221,14 @@ export class EntranceScene implements GameScene {
       path.setAttribute('class', 'muni');
       gMunis.appendChild(path);
 
-      const [hx, hy] = this.project(d.h[1], d.h[0]);
+      const [hx, hy] = at(d.h[1], d.h[0]);
       const hall = document.createElementNS(SVG, 'circle');
       hall.setAttribute('cx', hx.toFixed(3));
       hall.setAttribute('cy', hy.toFixed(3));
       hall.setAttribute('class', 'hall');
       gHalls.appendChild(hall);
 
-      const [lx, ly] = this.project(d.l[1], d.l[0]);
+      const [lx, ly] = at(d.l[1], d.l[0]);
       const label = document.createElementNS(SVG, 'text');
       label.setAttribute('x', lx.toFixed(3));
       label.setAttribute('y', ly.toFixed(3));
