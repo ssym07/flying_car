@@ -61,7 +61,7 @@ export const REGIONS: Record<Region['id'], Region> = {
     searchExample: '天神',
     // 熊本・鹿児島は福岡から離れているので、エントランスでは福岡・佐賀の右に横に並べる
     entranceGroups: [
-      { headings: ['熊本県'], caption: '熊本（約 90km 南）' },
+      { headings: ['熊本市', '熊本県'], caption: '熊本（約 90km 南）' },
       { headings: ['鹿児島県'], caption: '鹿児島（約 230km 南）' },
     ],
   },

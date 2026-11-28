@@ -435,7 +435,7 @@ const extra = (SETTINGS.trainLines ?? []).map(({ name, colour, stops }) => {
 const linesAt = new Map();
 for (const [, , ids] of route.lines) for (const i of new Set(ids)) linesAt.set(i, (linesAt.get(i) ?? 0) + 1);
 const transfer = new Set(route.stations.map((_, i) => i).filter((i) => (linesAt.get(i) ?? 0) >= 2).map((i) => route.stations[i][0]));
-const LOCAL_ONLY = /山手線|中央・総武|総武緩行|大阪環状線|^(快速|特急)/;
+const LOCAL_ONLY = /山手線|中央・総武|総武緩行|大阪環状線|熊本電鉄|^(快速|特急)/;
 function expressOf(r, kind, loop) {
   if (SETTINGS.trainLines || kind !== 'train' || loop || r.st.length < 10) return null;
   const st = r.st.filter(([name], k) => k === 0 || k === r.st.length - 1 || transfer.has(name));

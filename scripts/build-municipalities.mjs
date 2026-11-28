@@ -41,6 +41,10 @@ const MOVED = {
   横浜市: { lat: 35.4502, lon: 139.6349 }, // 2020 年に港町から本町六丁目へ
   神戸市長田区: { lat: 34.65777, lon: 135.14621 }, // 2019 年に北町から若松町三丁目へ
 };
+/** 役所がデータの範囲の外にある区は、区の中のこの場所の上空から飛び始める（役所の地図・3D の表示には使わない） */
+const START = {
+  熊本市西区: { name: '熊本駅', lat: 32.78983, lon: 130.68856 }, // 区役所（小島）は金峰山のふもとで範囲の外
+};
 
 /** 都府県庁（市町村役場のデータに無いので、国土地理院の住所検索で引いた位置。範囲の外のものは出さない） */
 const PREF_OFFICES = [
@@ -154,12 +158,12 @@ for (const g of groups.values()) {
     console.warn(`役所が見つからない: ${g.prefName}${g.name}`);
     continue;
   }
-  const at = MOVED[g.office] ?? hall;
+  const at = START[g.office] ?? MOVED[g.office] ?? hall;
   if (!inArea(at.lat, at.lon)) {
     console.warn(`役所が範囲の外: ${g.prefName}${g.office}`);
     continue;
   }
-  munis.push({ ...g, hall: { name: hall.name, code: hall.code, lat: at.lat, lon: at.lon } });
+  munis.push({ ...g, hall: { name: START[g.office]?.name ?? hall.name, code: hall.code, lat: at.lat, lon: at.lon } });
 }
 
 // --- 区をつなげる：同じ市の中で2回出てくる辺（区と区の境）を消して、残った辺をつなぎ直す ---

@@ -1052,6 +1052,9 @@ export const TRAINS = {
     // 鹿児島（肥薩線は 1〜2 時間に 1 本）
     { region: 'kyushu', match: '肥薩線', profile: 'rural' },
     { region: 'kyushu', match: '日豊本線|指宿枕崎線|鹿児島本線（鹿児島）', profile: 'regional' },
+    // 熊本（熊本電鉄・豊肥本線は 1 時間に 2〜4 本、あまくさみすみ線・肥薩おれんじ鉄道は 1〜2 時間に 1 本）
+    { region: 'kyushu', match: '熊本電鉄|豊肥本線', profile: 'regional' },
+    { region: 'kyushu', match: 'あまくさみすみ線|肥薩おれんじ', profile: 'rural' },
     // ---- 名古屋 ----
     { region: 'chubu', match: '東山線', profile: 'subwayBusy' },
     { region: 'chubu', match: '築港線|竹鼻線|三岐|北勢線|あすなろう|城北線|伊勢鉄道|湯の山線|鈴鹿線|武豊線|高山線|紀勢本線|上飯田線', profile: 'small' },

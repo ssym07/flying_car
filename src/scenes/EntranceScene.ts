@@ -43,6 +43,9 @@ const SPAN = { w: 140, h: 130 };
 const START_SPAN = { w: 90, h: 85 };
 /** 横に並べる組（REGION.entranceGroups）の間 (km) */
 const GROUP_GAP = 6;
+/** 並べる組の見出しが地図の上で占める高さと幅 (km)。開いた時の縮尺での見積もり */
+const CAPTION_H = 3.5;
+const CAPTION_W = 15;
 /** 縮尺の定規のいちばん長い長さ (px) */
 const SCALE_BAR_PX = 160;
 
@@ -179,6 +182,11 @@ export class EntranceScene implements GameScene {
           }
         }
       }
+      // 組の上の見出し（「鹿児島（約 230km 南）」）の場所も、形と同じように空けて詰める（開いた時の縮尺でおよそ高さ CAPTION_H km・幅 CAPTION_W km）
+      for (let y = gy0 - CAPTION_H; y <= gy0; y += BAND / 2) {
+        const k = Math.floor(y / BAND);
+        left.set(k, Math.min(left.get(k) ?? Infinity, gx0));
+      }
       // 上下のずらし方を、組の上を全体の上にそろえる所から、下を全体の下にそろえる所まで試し、右へのずらしがいちばん小さいもの
       let best: [number, number] | null = null;
       const lo = y0 - gy0;
@@ -196,6 +204,10 @@ export class EntranceScene implements GameScene {
       const [dx, dy] = best!;
       shift.set(g, [dx, dy]);
       addRight(g.list, dx, dy);
+      for (let y = gy0 - CAPTION_H; y <= gy0; y += BAND / 2) {
+        const k = Math.floor((y + dy) / BAND);
+        for (const kk of [k - 1, k, k + 1]) right.set(kk, Math.max(right.get(kk) ?? -Infinity, gx0 + dx + CAPTION_W));
+      }
       // 組の上に、どこか（本当の位置）を書く
       const caption = document.createElementNS(SVG, 'text');
       caption.setAttribute('x', (gx0 + dx).toFixed(3));
