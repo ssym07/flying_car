@@ -136,7 +136,7 @@ export function createRoadMaterial(): THREE.MeshStandardMaterial {
     shader.uniforms.streetColor = { value: new THREE.Color(st.color).multiplyScalar(st.glow) };
     shader.uniforms.streetSpacing = { value: st.spacing };
     shader.uniforms.streetSpread = { value: st.spread };
-    shader.uniforms.streetCross = { value: st.intersection / st.glow };
+    shader.uniforms.streetBase = { value: st.base };
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -160,7 +160,7 @@ export function createRoadMaterial(): THREE.MeshStandardMaterial {
         uniform vec3 streetColor;
         uniform float streetSpacing;
         uniform float streetSpread;
-        uniform float streetCross;
+        uniform float streetBase;
         varying vec2 vRoadAttr;
         varying vec3 vRoadWorld;
         float roadHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -179,22 +179,23 @@ export function createRoadMaterial(): THREE.MeshStandardMaterial {
           vec4 marking = texture2D(map, vMapUv);
           diffuseColor.rgb *= mix(asphalt, marking.rgb, marking.a * vRoadAttr.x);
         }
-        // 夜の街灯：道の両端に streetSpacing m ごと（右は半分ずらす）の街灯の足元を丸く照らす。
-        // 交差点の面（uv が (0.5, 0) のまま）は全体を明るく
+        // 夜の街灯：streetSpacing m 四方のますに 1 本ずつ（ますの中でずらして）ある街灯の足元を丸く照らす。
+        // 場所（世界の座標）だけで決めるので、道どうし・交差点の面との境目で明るさが途切れない
         vec3 streetGlow = vec3(0.0);
         if (facadeNight > 0.001) {
-          float lit;
-          if (abs(vMapUv.x - 0.5) < 1e-4 && vMapUv.y == 0.0) {
-            lit = streetCross;
-          } else {
-            float along = vMapUv.y * ${TEMPLATE_LENGTH_M.toFixed(1)};
-            float across = fract(vMapUv.x * ${COLUMNS.toFixed(1)});
-            float dl = (fract(along / streetSpacing + 0.5) - 0.5) * streetSpacing;
-            float dr = (fract(along / streetSpacing) - 0.5) * streetSpacing;
-            float s2 = 2.0 * streetSpread * streetSpread;
-            float left = exp(-dl * dl / s2) * exp(-pow(across / 0.4, 2.0));
-            float right = exp(-dr * dr / s2) * exp(-pow((1.0 - across) / 0.4, 2.0));
-            lit = left + right;
+          vec2 cellP = vRoadWorld.xz / streetSpacing;
+          vec2 c0 = floor(cellP);
+          float s2 = 2.0 * streetSpread * streetSpread;
+          float lit = streetBase;
+          for (int i = -1; i <= 1; i++) {
+            for (int j = -1; j <= 1; j++) {
+              vec2 c = c0 + vec2(float(i), float(j));
+              // 原点から遠い所でも乱数がくずれないよう、ますの番号は小さくしてから混ぜる
+              vec2 h = mod(c, 251.0);
+              vec2 lamp = (c + 0.15 + 0.7 * vec2(roadHash(h), roadHash(h + 7.13))) * streetSpacing;
+              vec2 d = vRoadWorld.xz - lamp;
+              lit += exp(-dot(d, d) / s2);
+            }
           }
           streetGlow = streetColor * lit * facadeNight;
         }`,

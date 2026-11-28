@@ -287,10 +287,11 @@ export const NIGHT_LIGHTS = {
   warm: 0xffb466,
   cool: 0xdde8ff,
   /**
-   * 道路の街灯（src/world/roadTemplates.ts の道の材質）：道の両端に spacing m ごと（左右で半分ずらす）に街灯がある
-   * として、その足元を丸く照らす。spread は光の広がり（道に沿った向きの m）、glow は明るさ。交差点は全体を intersection の明るさで
+   * 道路の街灯（src/world/roadTemplates.ts の道の材質）：spacing m 四方のますに 1 本ずつ（ますの中でずらして）街灯があるとして、
+   * その足元を丸く照らす。spread は光の広がり (m)、glow は明るさ、base は路面全体のうす明かり（glow に対する割合）。
+   * 明るさは場所だけで決めるので、道どうし・道と交差点の面の境目で途切れない
    */
-  street: { color: 0xffd6a0, glow: 0.32, spacing: 30, spread: 7, intersection: 0.22 },
+  street: { color: 0xffd6a0, glow: 0.32, spacing: 30, spread: 7, base: 0.3 },
   /**
    * 高速道路：街灯（EXPRESSWAYS.lampSpacing ごとに左の壁高欄の上）の足元の路面を照らす明るさと、道に沿った広がり (m)。
    * 灯具は昼は lampDay 倍、夜は lampNight 倍の明るさ
@@ -694,6 +695,20 @@ export const ROADS = {
   junctionMargin: 1.5,
   /** 歩道の高さ（車道より上, m） */
   curbHeight: 0.15,
+  /**
+   * 路面電車の線路（scripts/fetch-trams.mjs で作る。地域で 1 つのファイル）。道路のタイルを作る時に、道と同じ均した地面に
+   * 芝生の軌道（幅 bedWidth m）とレール（軌間 gauge m）を描く。高さは交差点の面・横断歩道より上（bedLift m）。
+   * 軌道の縁は道の路面まで下ろす
+   */
+  tram: {
+    path: `${REGION.dataDir}trams.json`,
+    gauge: 1.435,
+    bedWidth: 2.7,
+    railWidth: 0.1,
+    bedLift: 0.7,
+    bedColor: 0x6c9447,
+    railColor: 0x9a9ea3,
+  },
   /** 上下線が別の道の大通りで、相方の道を探す横の距離 (m) と、中央分離帯（植え込み）の色 */
   medianSearch: 45,
   medianColor: 0x6f8a5a,

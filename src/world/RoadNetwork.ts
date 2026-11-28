@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BRIDGES, ROADS, WATER } from '../core/config';
+import { BRIDGES, ROADS, TERRAIN, WATER } from '../core/config';
 import {
   columnU,
   createCrosswalkMaterial,
@@ -98,8 +98,24 @@ export class RoadNetwork implements ChunkListener {
     side: THREE.DoubleSide,
   });
 
+  private readonly tramBedMaterial = new THREE.MeshStandardMaterial({ color: ROADS.tram.bedColor, roughness: 0.95 });
+  private readonly tramRailMaterial = new THREE.MeshStandardMaterial({
+    color: ROADS.tram.railColor,
+    roughness: 0.35,
+    metalness: 0.7,
+  });
+  /** 路面電車の線路：タイル（ズーム15）ごとの線の切れ端（緯度経度の並び）。読み終わるまで道路のタイルを作らない */
+  private trams = new Map<string, Array<Array<[number, number]>>>();
+  private readonly tramsReady: Promise<void>;
+
   constructor(private readonly terrain: Terrain) {
     terrain.addListener(this);
+    this.tramsReady = fetch(`${DATA_BASE}${ROADS.tram.path}`)
+      .then((res) => (res.ok && res.headers.get('content-type')?.includes('json') ? (res.json() as Promise<{ w: Array<[0 | 1, number[]]> }>) : null))
+      .then((data) => {
+        if (data) this.trams = splitTrams(data.w);
+      })
+      .catch((e) => console.warn('[Roads] 路面電車の線路を読めませんでした', e));
   }
 
   onChunkAdded(x: number, y: number): void {
@@ -114,6 +130,7 @@ export class RoadNetwork implements ChunkListener {
       .then((res) =>
         res.ok && res.headers.get('content-type')?.includes('json') ? (res.json() as Promise<RoadTile>) : null,
       )
+      .then((data) => this.tramsReady.then(() => data))
       .then((data) => {
         // 読んでいる間にチャンクが捨てられていたら何もしない
         if (this.tiles.get(key) !== 'loading') return;
@@ -219,6 +236,11 @@ export class RoadNetwork implements ChunkListener {
     const add = (g: THREE.BufferGeometry | null, m: THREE.Material) => {
       if (g) group.add(new THREE.Mesh(g, m));
     };
+    const tramBed = new MeshBuilder();
+    const tramRail = new MeshBuilder();
+    for (const line of this.trams.get(key) ?? []) this.buildTram(line, tramBed, tramRail);
+    add(tramBed.build(), this.tramBedMaterial);
+    add(tramRail.build(), this.tramRailMaterial);
     add(road.build('roadAttr'), this.roadMaterial);
     add(sidewalk.build(), this.sidewalkMaterial);
     add(crosswalk.build(), this.crosswalkMaterial);
@@ -554,6 +576,59 @@ export class RoadNetwork implements ChunkListener {
     fan(road, center, inner, walkY + 0.03, () => [0.5, 0], roadMark);
   }
 
+  /**
+   * 路面電車の線路 1 本：芝生の軌道（上の面と、道の路面まで下ろした両側の縁）と 2 本のレール。
+   * 高さは道と同じ均した地面に bedLift を足す（交差点の面・横断歩道より上）
+   */
+  private buildTram(line: Array<[number, number]>, bed: MeshBuilder, rail: MeshBuilder): void {
+    const { gauge, bedWidth, railWidth, bedLift } = ROADS.tram;
+    const samples = densify(line, ROADS.densifyStep);
+    const ground = fillGaps(samples.map(([lat, lon]) => this.groundAt(lat, lon)));
+    if (!ground || samples.length < 2) return;
+    const pts = samples.map(([lat, lon], i) => this.terrain.toLocal(lat, lon, ground[i] + bedLift));
+    const up = new THREE.Vector3(0, 1, 0);
+    const tangent = new THREE.Vector3();
+    const sides = pts.map((_, i) => {
+      tangent.subVectors(pts[Math.min(i + 1, pts.length - 1)], pts[Math.max(i - 1, 0)]).setY(0).normalize();
+      return new THREE.Vector3().crossVectors(up, tangent).normalize();
+    });
+    /** 中心から横へ a〜b m の帯（高さ dy）。drop なら下へ縁を下ろす（上から見た面の向きは道と同じ） */
+    const strip = (out: MeshBuilder, a: number, b: number, dy: number) => {
+      let prev: [number, number] | null = null;
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i].clone().setY(pts[i].y + dy);
+        const left = out.vertex(p.clone().addScaledVector(sides[i], b), 0, 0);
+        const right = out.vertex(p.clone().addScaledVector(sides[i], a), 1, 0);
+        if (prev) out.quad(prev[0], prev[1], left, right);
+        prev = [left, right];
+      }
+    };
+    const wall = (out: MeshBuilder, off: number, y0: number, y1: number) => {
+      let prev: [number, number] | null = null;
+      for (let i = 0; i < pts.length; i++) {
+        const q = pts[i].clone().addScaledVector(sides[i], off);
+        const top = out.vertex(q.clone().setY(q.y + y1), 0, 0);
+        const bottom = out.vertex(q.clone().setY(q.y + y0), 0, 1);
+        if (prev) {
+          if (off > 0) out.quad(prev[0], prev[1], top, bottom);
+          else out.quad(prev[1], prev[0], bottom, top);
+        }
+        prev = [top, bottom];
+      }
+    };
+    const half = bedWidth / 2;
+    strip(bed, -half, half, 0);
+    // 縁：道の路面（いちばん低い生活道路の高さ）まで下ろす
+    const low = ROADS.classes[2].lift - bedLift;
+    wall(bed, half, low, 0);
+    wall(bed, -half, low, 0);
+    for (const c of [-gauge / 2, gauge / 2]) {
+      strip(rail, c - railWidth / 2, c + railWidth / 2, 0.06);
+      wall(rail, c + railWidth / 2, 0, 0.06);
+      wall(rail, c - railWidth / 2, 0, 0.06);
+    }
+  }
+
   /** 横断歩道：道の向きに沿った縞を、道幅いっぱいに置く */
   private buildCrosswalk(lat: number, lon: number, bearing: number, layout: RoadLayout, out: MeshBuilder): void {
     const height = this.groundAt(lat, lon);
@@ -734,4 +809,47 @@ function simplifyLine(pts: THREE.Vector3[], tolXZ: number, tolY: number): THREE.
     stack.push([i0, worst], [worst, i1]);
   }
   return pts.filter((_, i) => keep[i]);
+}
+
+/**
+ * 路面電車の線路を、地形チャンクと同じタイル（ズーム TERRAIN.demZoom）ごとの切れ端に分ける。
+ * 区間はその真ん中のあるタイルに入れる（隣のタイルとは端の点を共有してつながる）。橋の上の線路は今は描かない
+ */
+function splitTrams(ways: Array<[0 | 1, number[]]>): Map<string, Array<Array<[number, number]>>> {
+  const n = 2 ** TERRAIN.demZoom;
+  const tileOf = (lat: number, lon: number) => {
+    const x = Math.floor(((lon + 180) / 360) * n);
+    const y = Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * n);
+    return `${x}/${y}`;
+  };
+  const out = new Map<string, Array<Array<[number, number]>>>();
+  for (const [bridge, coords] of ways) {
+    if (bridge) continue;
+    const pts = decode(coords);
+    let current: Array<[number, number]> | null = null;
+    let currentKey = '';
+    for (let i = 1; i < pts.length; i++) {
+      const key = tileOf((pts[i - 1][0] + pts[i][0]) / 2, (pts[i - 1][1] + pts[i][1]) / 2);
+      if (!current || key !== currentKey) {
+        current = [pts[i - 1]];
+        currentKey = key;
+        if (!out.has(key)) out.set(key, []);
+        out.get(key)!.push(current);
+      }
+      current.push(pts[i]);
+    }
+  }
+  return out;
+}
+
+/** 線の点のあいだを step m 以下の間隔に区切る */
+function densify(points: Array<[number, number]>, step: number): Array<[number, number]> {
+  const out: Array<[number, number]> = [points[0]];
+  for (let i = 1; i < points.length; i++) {
+    const [la0, lo0] = points[i - 1];
+    const [la1, lo1] = points[i];
+    const n = Math.max(1, Math.ceil(approxMeters(la0, lo0, la1, lo1) / step));
+    for (let k = 1; k <= n; k++) out.push([la0 + ((la1 - la0) * k) / n, lo0 + ((lo1 - lo0) * k) / n]);
+  }
+  return out;
 }
