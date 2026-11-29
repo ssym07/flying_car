@@ -98,14 +98,26 @@ export class RoadNetwork implements ChunkListener {
     side: THREE.DoubleSide,
   });
 
-  private readonly tramBedMaterial = new THREE.MeshStandardMaterial({ color: ROADS.tram.bedColor, roughness: 0.95 });
+  // 路面と同じ高さに近い所でちらつかないよう、少し手前に描く
+  private readonly tramBedMaterial = new THREE.MeshStandardMaterial({
+    color: ROADS.tram.bedColor,
+    roughness: 0.95,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -4,
+  });
   private readonly tramRailMaterial = new THREE.MeshStandardMaterial({
     color: ROADS.tram.railColor,
     roughness: 0.35,
     metalness: 0.7,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -4,
   });
   /** 路面電車の線路：タイル（ズーム15）ごとの線の切れ端（緯度経度の並び）。読み終わるまで道路のタイルを作らない */
-  private trams = new Map<string, Array<Array<[number, number]>>>();
+  private trams = new Map<string, TramPiece[]>();
+  /** 作ったタイルの路面電車のレールの上の線（タイル → 格子 → [x, y, z, x, y, z, ...]）。走る路面電車の高さ（tramHeightAt） */
+  private readonly tramGrid = new Map<string, Map<string, number[]>>();
   private readonly tramsReady: Promise<void>;
 
   constructor(private readonly terrain: Terrain) {
@@ -156,6 +168,7 @@ export class RoadNetwork implements ChunkListener {
     this.waiting.delete(key);
     this.terrain.removeCarve(`road:${key}`);
     this.terrain.removeCarve(`road-bridge:${key}`);
+    this.tramGrid.delete(key);
     if (!tile || tile === 'loading') return;
     this.disposeTile(tile);
   }
@@ -236,9 +249,16 @@ export class RoadNetwork implements ChunkListener {
     const add = (g: THREE.BufferGeometry | null, m: THREE.Material) => {
       if (g) group.add(new THREE.Mesh(g, m));
     };
+    // 路面電車の線路：できた路面（車道・歩道・交差点・横断歩道・中央分離帯・橋の床）の上に乗せる
     const tramBed = new MeshBuilder();
     const tramRail = new MeshBuilder();
-    for (const line of this.trams.get(key) ?? []) this.buildTram(line, tramBed, tramRail);
+    const pieces = this.trams.get(key);
+    if (pieces) {
+      const surface = new SurfaceGrid([road, sidewalk, crosswalk, median]);
+      const cells = new Map<string, number[]>();
+      for (const piece of pieces) this.buildTram(piece, surface, tramBed, tramRail, cells);
+      this.tramGrid.set(key, cells);
+    }
     add(tramBed.build(), this.tramBedMaterial);
     add(tramRail.build(), this.tramRailMaterial);
     add(road.build('roadAttr'), this.roadMaterial);
@@ -578,21 +598,48 @@ export class RoadNetwork implements ChunkListener {
 
   /**
    * 路面電車の線路 1 本：芝生の軌道（上の面と、道の路面まで下ろした両側の縁）と 2 本のレール。
-   * 高さは道と同じ均した地面に bedLift を足す（交差点の面・横断歩道より上）
+   * 高さは道と同じ均した地面に bedLift を足した高さと、真下のできた路面（交差点の面・横断歩道は交差点の真ん中の高さで
+   * 平らに張るので、坂や橋のたもとでは均した地面より高い）の少し上の、高い方。橋の上は橋の床の上（床が無ければ描かない）
    */
-  private buildTram(line: Array<[number, number]>, bed: MeshBuilder, rail: MeshBuilder): void {
-    const { gauge, bedWidth, railWidth, bedLift } = ROADS.tram;
-    const samples = densify(line, ROADS.densifyStep);
+  private buildTram(piece: TramPiece, surface: SurfaceGrid, bed: MeshBuilder, rail: MeshBuilder, cells: Map<string, number[]>): void {
+    const { bedWidth, bedLift, surfaceGap, reach, bridgeReach } = ROADS.tram;
+    const samples = densify(piece.p, ROADS.densifyStep);
     const ground = fillGaps(samples.map(([lat, lon]) => this.groundAt(lat, lon)));
     if (!ground || samples.length < 2) return;
-    const pts = samples.map(([lat, lon], i) => this.terrain.toLocal(lat, lon, ground[i] + bedLift));
+    const base = samples.map(([lat, lon], i) => this.terrain.toLocal(lat, lon, ground[i] + bedLift));
+    const half = bedWidth / 2;
+    const side = new THREE.Vector3();
+    const pts = base.map((p, i) => {
+      side.subVectors(base[Math.min(i + 1, base.length - 1)], base[Math.max(i - 1, 0)]).setY(0).normalize();
+      side.set(side.z, 0, -side.x);
+      const floor = p.y - bedLift;
+      const ceiling = floor + (piece.b ? bridgeReach : reach);
+      let top = -Infinity;
+      for (const o of [0, -half, half]) top = Math.max(top, surface.topAt(p.x + side.x * o, p.z + side.z * o, ceiling));
+      if (piece.b && top === -Infinity) return null;
+      return top + surfaceGap > p.y ? p.clone().setY(top + surfaceGap) : p;
+    });
+    // 橋の床の無い所で切る
+    let run: THREE.Vector3[] = [];
+    for (const p of [...pts, null]) {
+      if (p) {
+        run.push(p);
+        continue;
+      }
+      if (run.length >= 2) this.buildTramRun(run, bed, rail, cells);
+      run = [];
+    }
+  }
+
+  private buildTramRun(pts: THREE.Vector3[], bed: MeshBuilder, rail: MeshBuilder, cells: Map<string, number[]>): void {
+    const { gauge, bedWidth, railWidth, bedLift } = ROADS.tram;
     const up = new THREE.Vector3(0, 1, 0);
     const tangent = new THREE.Vector3();
     const sides = pts.map((_, i) => {
       tangent.subVectors(pts[Math.min(i + 1, pts.length - 1)], pts[Math.max(i - 1, 0)]).setY(0).normalize();
       return new THREE.Vector3().crossVectors(up, tangent).normalize();
     });
-    /** 中心から横へ a〜b m の帯（高さ dy）。drop なら下へ縁を下ろす（上から見た面の向きは道と同じ） */
+    /** 中心から横へ a〜b m の帯（高さ dy）。上から見た面の向きは道と同じ */
     const strip = (out: MeshBuilder, a: number, b: number, dy: number) => {
       let prev: [number, number] | null = null;
       for (let i = 0; i < pts.length; i++) {
@@ -623,10 +670,56 @@ export class RoadNetwork implements ChunkListener {
     wall(bed, half, low, 0);
     wall(bed, -half, low, 0);
     for (const c of [-gauge / 2, gauge / 2]) {
-      strip(rail, c - railWidth / 2, c + railWidth / 2, 0.06);
-      wall(rail, c + railWidth / 2, 0, 0.06);
-      wall(rail, c - railWidth / 2, 0, 0.06);
+      strip(rail, c - railWidth / 2, c + railWidth / 2, RAIL_TOP);
+      wall(rail, c + railWidth / 2, 0, RAIL_TOP);
+      wall(rail, c - railWidth / 2, 0, RAIL_TOP);
     }
+    // 走る路面電車の高さ：レールの上の線を格子に入れる
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1];
+      const b = pts[i];
+      const seg = [a.x, a.y + RAIL_TOP, a.z, b.x, b.y + RAIL_TOP, b.z];
+      const keys = new Set<string>();
+      for (const t of [0, 0.5, 1]) {
+        const x = a.x + (b.x - a.x) * t;
+        const z = a.z + (b.z - a.z) * t;
+        for (let dx = -1; dx <= 1; dx++) {
+          for (let dz = -1; dz <= 1; dz++) keys.add(`${Math.floor(x / TRAM_CELL) + dx},${Math.floor(z / TRAM_CELL) + dz}`);
+        }
+      }
+      for (const k of keys) {
+        let list = cells.get(k);
+        if (!list) cells.set(k, (list = []));
+        list.push(...seg);
+      }
+    }
+  }
+
+  /** 路面電車のレールの上の高さ（ローカル座標の x, z から横に near m 以内のいちばん近いレール）。無ければ null */
+  tramHeightAt(x: number, z: number, near = 2.5): number | null {
+    const key = `${Math.floor(x / TRAM_CELL)},${Math.floor(z / TRAM_CELL)}`;
+    let best = near * near;
+    let y: number | null = null;
+    for (const cells of this.tramGrid.values()) {
+      const segs = cells.get(key);
+      if (!segs) continue;
+      for (let i = 0; i < segs.length; i += 6) {
+        const ax = segs[i];
+        const az = segs[i + 2];
+        const dx = segs[i + 3] - ax;
+        const dz = segs[i + 5] - az;
+        const len2 = dx * dx + dz * dz || 1e-9;
+        const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / len2));
+        const ex = ax + dx * t - x;
+        const ez = az + dz * t - z;
+        const d2 = ex * ex + ez * ez;
+        if (d2 < best) {
+          best = d2;
+          y = segs[i + 1] + (segs[i + 4] - segs[i + 1]) * t;
+        }
+      }
+    }
+    return y;
   }
 
   /** 横断歩道：道の向きに沿った縞を、道幅いっぱいに置く */
@@ -811,35 +904,102 @@ function simplifyLine(pts: THREE.Vector3[], tolXZ: number, tolY: number): THREE.
   return pts.filter((_, i) => keep[i]);
 }
 
+/** 路面電車の線路の、1 つのタイルに入る切れ端（b：橋の上、p：緯度経度の並び） */
+interface TramPiece {
+  b: boolean;
+  p: Array<[number, number]>;
+}
+
+/** レールの上の面の、軌道の面からの高さ (m) */
+const RAIL_TOP = 0.06;
+/** 路面電車のレールの格子の大きさ (m) */
+const TRAM_CELL = 8;
+
 /**
  * 路面電車の線路を、地形チャンクと同じタイル（ズーム TERRAIN.demZoom）ごとの切れ端に分ける。
- * 区間はその真ん中のあるタイルに入れる（隣のタイルとは端の点を共有してつながる）。橋の上の線路は今は描かない
+ * 区間はその真ん中のあるタイルに入れる（隣のタイルとは端の点を共有してつながる）
  */
-function splitTrams(ways: Array<[0 | 1, number[]]>): Map<string, Array<Array<[number, number]>>> {
+function splitTrams(ways: Array<[0 | 1, number[]]>): Map<string, TramPiece[]> {
   const n = 2 ** TERRAIN.demZoom;
   const tileOf = (lat: number, lon: number) => {
     const x = Math.floor(((lon + 180) / 360) * n);
     const y = Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * n);
     return `${x}/${y}`;
   };
-  const out = new Map<string, Array<Array<[number, number]>>>();
+  const out = new Map<string, TramPiece[]>();
   for (const [bridge, coords] of ways) {
-    if (bridge) continue;
     const pts = decode(coords);
-    let current: Array<[number, number]> | null = null;
+    let current: TramPiece | null = null;
     let currentKey = '';
     for (let i = 1; i < pts.length; i++) {
       const key = tileOf((pts[i - 1][0] + pts[i][0]) / 2, (pts[i - 1][1] + pts[i][1]) / 2);
       if (!current || key !== currentKey) {
-        current = [pts[i - 1]];
+        current = { b: bridge === 1, p: [pts[i - 1]] };
         currentKey = key;
         if (!out.has(key)) out.set(key, []);
         out.get(key)!.push(current);
       }
-      current.push(pts[i]);
+      current.p.push(pts[i]);
     }
   }
   return out;
+}
+
+/**
+ * できた路面の三角形（ローカル座標）を上から引く格子。topAt は (x, z) の真下・真上の面のうち、ceiling 以下でいちばん高い面の高さ
+ * （無ければ -Infinity）。縦の面（縁石の側面など）は入れない
+ */
+class SurfaceGrid {
+  private readonly cells = new Map<string, number[]>();
+  private static readonly CELL = 6;
+
+  constructor(builders: MeshBuilder[]) {
+    const C = SurfaceGrid.CELL;
+    for (const m of builders) {
+      const P = m.positions;
+      const I = m.indices;
+      for (let t = 0; t < I.length; t += 3) {
+        const a = I[t] * 3;
+        const b = I[t + 1] * 3;
+        const c = I[t + 2] * 3;
+        const tri = [P[a], P[a + 1], P[a + 2], P[b], P[b + 1], P[b + 2], P[c], P[c + 1], P[c + 2]];
+        const area = (tri[3] - tri[0]) * (tri[8] - tri[2]) - (tri[6] - tri[0]) * (tri[5] - tri[2]);
+        if (Math.abs(area) < 1e-4) continue;
+        const x0 = Math.floor(Math.min(tri[0], tri[3], tri[6]) / C);
+        const x1 = Math.floor(Math.max(tri[0], tri[3], tri[6]) / C);
+        const z0 = Math.floor(Math.min(tri[2], tri[5], tri[8]) / C);
+        const z1 = Math.floor(Math.max(tri[2], tri[5], tri[8]) / C);
+        for (let x = x0; x <= x1; x++) {
+          for (let z = z0; z <= z1; z++) {
+            const k = `${x},${z}`;
+            let list = this.cells.get(k);
+            if (!list) this.cells.set(k, (list = []));
+            list.push(...tri);
+          }
+        }
+      }
+    }
+  }
+
+  topAt(x: number, z: number, ceiling: number): number {
+    const C = SurfaceGrid.CELL;
+    const list = this.cells.get(`${Math.floor(x / C)},${Math.floor(z / C)}`);
+    let top = -Infinity;
+    if (!list) return top;
+    for (let i = 0; i < list.length; i += 9) {
+      const ax = list[i], ay = list[i + 1], az = list[i + 2];
+      const bx = list[i + 3], by = list[i + 4], bz = list[i + 5];
+      const cx = list[i + 6], cy = list[i + 7], cz = list[i + 8];
+      const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+      const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d;
+      const v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d;
+      const w = 1 - u - v;
+      if (u < -1e-6 || v < -1e-6 || w < -1e-6) continue;
+      const y = u * ay + v * by + w * cy;
+      if (y <= ceiling && y > top) top = y;
+    }
+    return top;
+  }
 }
 
 /** 線の点のあいだを step m 以下の間隔に区切る */

@@ -229,6 +229,8 @@ const REGION_SETTINGS = {
     prefectures: ['26', '27', '28'],
   },
   kyushu: {
+    // 路面電車（鹿児島市電・熊本市電）の系統を取って走らせる（scripts/fetch-trams.mjs → build-train-routes.mjs）
+    tramRoutes: true,
     center: [33.5897, 130.4207],
     lat0: 33.59,
     geoid: 32.61,

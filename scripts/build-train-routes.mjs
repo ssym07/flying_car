@@ -13,9 +13,11 @@
 //
 // 出力: { lines: [{ n: 路線名（急行は「〇〇（急行）」）, c: 色, k: 種類, d: 向き（0 = 駅の並びの順、1 = 逆）, loop: 環状なら 1, x: 急行なら 1, p: [緯度, 経度, ...（1e-6度、先頭以外は差分）],
 //         st: [[駅名, 点の番号], ...], g: [[見えない区間の始めの点, 終わりの点], ...] }] }
+// - 路面電車の系統（SETTINGS.tramRoutes の地域。fetch-trams.mjs がキャッシュに取った、行きと帰りが別のリレーション）は、
+//   リレーションの線路の並びをそのまま道にし、停留場を道に下ろした所に止める（路線図には出さない）
 // 種類：train（JR・私鉄）・express（特急・快速。北海道の SETTINGS.trainLines）・subway（地下鉄の地上区間）・shinkansen・monorail・agt（新交通）・tram（路面電車・小さな電車）
 import { readdir, readFile, writeFile } from 'node:fs/promises';
-import { BOUNDS, regionPath, SETTINGS } from './lib/region.mjs';
+import { BOUNDS, REGION_ID, regionPath, SETTINGS } from './lib/region.mjs';
 
 const CACHE_DIR = new URL('../data/cache/railways/', import.meta.url);
 const OUT = regionPath('public/train-routes.json');
@@ -462,6 +464,60 @@ for (const [name, color, ids] of [...route.lines, ...extra]) {
       if (ex) out.push({ n: `${name}（急行）`, c: color, k: kind, d: dir, loop: 0, x: 1, p: encode(ex.pts), st: ex.st, g: ex.gaps });
     }
   }
+}
+
+// ---- 路面電車の系統 ----
+if (SETTINGS.tramRoutes) {
+  const cache = JSON.parse(await readFile(new URL(`../data/cache/trams-${REGION_ID}.json`, import.meta.url), 'utf8').catch(() => '{}'));
+  const routes = Object.entries(cache).find(([k]) => k.startsWith('routes:'))?.[1];
+  if (!routes) console.warn('路面電車の系統がありません（先に fetch-trams.mjs）');
+  const byName = new Map();
+  for (const r of [...(routes ?? [])].sort((a, b) => a.id - b.id)) {
+    if (!byName.has(r.name)) byName.set(r.name, []);
+    byName.get(r.name).push(r);
+  }
+  for (const [name, dirs] of byName) {
+    dirs.slice(0, 2).forEach((r, dir) => {
+      const { pts, st } = placeStops(r.path, r.stops);
+      out.push({ n: name, c: r.colour, k: 'tram', d: dir, loop: 0, p: encode(pts), st, g: [] });
+    });
+  }
+  console.log(`路面電車：${[...byName.keys()].join(' ')}`);
+}
+
+/** 停留場を、前の停留場より先の道のいちばん近い所に下ろして、道に点を足す。戻り値：道の点と [停留場の名前, 点の番号] */
+function placeStops(path, stops) {
+  const pts = path.map((p) => [...p]);
+  const st = [];
+  let from = 0;
+  for (const [name, lat, lon] of stops) {
+    let best = Infinity;
+    let at = -1;
+    let point = null;
+    for (let i = from; i < pts.length - 1; i++) {
+      const [la0, lo0] = pts[i];
+      const [la1, lo1] = pts[i + 1];
+      const ax = (lo1 - lo0) * 111320 * COS;
+      const ay = (la1 - la0) * 110950;
+      const px = (lon - lo0) * 111320 * COS;
+      const py = (lat - la0) * 110950;
+      const t = Math.min(1, Math.max(0, (px * ax + py * ay) / (ax * ax + ay * ay || 1e-9)));
+      const d = Math.hypot(px - ax * t, py - ay * t);
+      if (d < best) [best, at, point] = [d, i, [la0 + (la1 - la0) * t, lo0 + (lo1 - lo0) * t]];
+    }
+    if (at < 0 || best > 60) continue;
+    // 線の上の点に重なるならそれを使い、そうでなければ間に点を足す
+    let index;
+    if (meters(...point, ...pts[at]) < 0.5) index = at;
+    else if (meters(...point, ...pts[at + 1]) < 0.5) index = at + 1;
+    else {
+      pts.splice(at + 1, 0, point);
+      index = at + 1;
+    }
+    st.push([name, index]);
+    from = index;
+  }
+  return { pts, st };
 }
 
 const json = JSON.stringify({ lines: out });

@@ -697,8 +697,8 @@ export const ROADS = {
   curbHeight: 0.15,
   /**
    * 路面電車の線路（scripts/fetch-trams.mjs で作る。地域で 1 つのファイル）。道路のタイルを作る時に、道と同じ均した地面に
-   * 芝生の軌道（幅 bedWidth m）とレール（軌間 gauge m）を描く。高さは交差点の面・横断歩道より上（bedLift m）。
-   * 軌道の縁は道の路面まで下ろす
+   * 芝生の軌道（幅 bedWidth m）とレール（軌間 gauge m）を描く。高さは均した地面から bedLift m か、真下のできた路面
+   * （交差点の面・横断歩道・橋の床）の surfaceGap m 上の高い方。軌道の縁は道の路面まで下ろす
    */
   tram: {
     path: `${REGION.dataDir}trams.json`,
@@ -706,6 +706,10 @@ export const ROADS = {
     bedWidth: 2.7,
     railWidth: 0.1,
     bedLift: 0.7,
+    /** できた路面（交差点の面・横断歩道・橋の床）の上に乗せる時の、面からの高さ (m) と、面を探す上の限り（地面から m。橋は bridgeReach） */
+    surfaceGap: 0.08,
+    reach: 2.5,
+    bridgeReach: 30,
     bedColor: 0x6c9447,
     railColor: 0x9a9ea3,
   },
@@ -875,6 +879,8 @@ export const TRAINS = {
     { region: 'kyushu', match: '空港線|箱崎線', cars: 6 },
     { region: 'kyushu', match: '天神大牟田線', cars: 5, length: 19.5 },
     { region: 'kyushu', match: '西日本鉄道|^西鉄', cars: 2, length: 18 },
+    // 路面電車（鹿児島市電・熊本市電）：1 両（連接車も 1 つの箱にする）
+    { region: 'kyushu', match: '市電', cars: 1, length: 15 },
     // ---- 名古屋 ----
     { region: 'chubu', match: '^JR(東海道本線|中央西線|関西本線)', cars: 6 },
     { region: 'chubu', match: '^JR', cars: 4 },
@@ -996,6 +1002,9 @@ export const TRAINS = {
     rural: [[5.5, 60], [6.5, 45], [9, 60], [16, 45], [19, 60], [22.5, 0]],
     // 地方の都市の JR（鹿児島の日豊本線・指宿枕崎線など。1 時間に 2〜3 本）
     regional: [[5, 30], [6.5, 20], [9, 30], [16, 20], [19.5, 30], [23.5, 0]],
+    // 地方の都市の路面電車（鹿児島市電・熊本市電）
+    tram: [[6, 12], [7, 6], [9, 7], [17, 6], [19, 8], [21, 12], [23.2, 0]],
+    tramLight: [[6.3, 15], [7, 10], [9, 12], [17, 10], [19, 12], [21.5, 15], [22.8, 0]],
   } as Record<string, Array<[number, number]>>,
   /**
    * ダイヤの板の一覧で、本線と支線を 1 つにまとめる：名前が match に当てはまる路線を name の 1 つの項目にする
@@ -1055,6 +1064,9 @@ export const TRAINS = {
     // 熊本（熊本電鉄・豊肥本線は 1 時間に 2〜4 本、あまくさみすみ線・肥薩おれんじ鉄道は 1〜2 時間に 1 本）
     { region: 'kyushu', match: '熊本電鉄|豊肥本線', profile: 'regional' },
     { region: 'kyushu', match: 'あまくさみすみ線|肥薩おれんじ', profile: 'rural' },
+    // 路面電車：鹿児島市電・熊本市電 A 系統は 5〜8 分おき、熊本市電 B 系統は 10 分おきくらい
+    { region: 'kyushu', match: '熊本市電B', profile: 'tramLight' },
+    { region: 'kyushu', match: '市電', profile: 'tram' },
     // ---- 名古屋 ----
     { region: 'chubu', match: '東山線', profile: 'subwayBusy' },
     { region: 'chubu', match: '築港線|竹鼻線|三岐|北勢線|あすなろう|城北線|伊勢鉄道|湯の山線|鈴鹿線|武豊線|高山線|紀勢本線|上飯田線', profile: 'small' },
@@ -1108,6 +1120,10 @@ export const TRAINS = {
     { region: 'kyushu', match: '西日本鉄道|^西鉄', bands: [[0xc8102e, 0.285, 0.05], [0x1d2e73, 0.335, 0.03]] },
     // 甘木鉄道：白に青
     { region: 'kyushu', match: '甘木', body: 0xf2f2f0, bands: [[0x2a6ebb, 0.05, 0.3]] },
+    // 鹿児島市電：クリームに緑、熊本市電：白に系統の色（A 系統は赤、B 系統は青）
+    { region: 'kyushu', match: '鹿児島市電', body: 0xefe7bf, bands: [[0x1e7b46, 0.05, 0.32]] },
+    { region: 'kyushu', match: '熊本市電A', body: 0xf2f2ee, bands: [[0xd2312f, 0.05, 0.25]] },
+    { region: 'kyushu', match: '熊本市電B', body: 0xf2f2ee, bands: [[0x2a62b0, 0.05, 0.25]] },
     // 中央線快速（E233 系）：窓の下と屋根の下のオレンジ
     { match: '^JR中央線', bands: [[0xf15a22, 0.3, 0.065], [0xf15a22, 0.86, 0.045]] },
     // 湘南新宿ライン・上野東京ライン・東海道線・宇都宮線・高崎線（E231・E233 系）：緑の上にオレンジ

@@ -3,6 +3,7 @@ import { TRAINS } from '../core/config';
 import { REGION, regionUrl } from '../core/region';
 import { timeOfDay } from '../core/timeOfDay';
 import type { RailNetwork } from './RailNetwork';
+import type { RoadNetwork } from './RoadNetwork';
 import type { Terrain } from './Terrain';
 
 /** scripts/build-train-routes.mjs の出力の 1 路線（1 つの向き） */
@@ -225,7 +226,7 @@ export class Route {
 
 /**
  * 線路の上を走る電車。路線ごとの道（public/train-routes.json）に沿って、時刻表どおりの位置に車両を置く。
- * 車両は線路の高さ（RailNetwork.trackHeightAt）に乗せ、線路の無い所（トンネル・地下・まだ読んでいないタイル）は描かない。
+ * 車両は線路の高さ（RailNetwork.trackHeightAt。路面電車は道路の上の軌道 RoadNetwork.tramHeightAt）に乗せ、線路の無い所（トンネル・地下・まだ読んでいないタイル）は描かない。
  * 描くのはカメラから TRAINS.range m までの電車だけ。夜は窓が光り、始発の前・終電の後は走らない。
  * 時刻表はゲームの時刻に合わせる。時刻を止めている間も、電車はその時刻から実際の時間で走り続ける
  *
@@ -267,6 +268,7 @@ export class Trains {
   constructor(
     private readonly terrain: Terrain,
     private readonly rails: RailNetwork,
+    private readonly roads: RoadNetwork,
   ) {
     const tex = createCarTextures();
     this.bodyMaterial = new THREE.MeshStandardMaterial({
@@ -474,12 +476,18 @@ export class Trains {
     const front = new THREE.Vector3();
     const rear = new THREE.Vector3();
     if (!route.pointAt(sFront, front) || !route.pointAt(sRear, rear)) return null;
-    const yf = this.rails.trackHeightAt(front.x, front.z);
-    const yr = this.rails.trackHeightAt(rear.x, rear.z);
+    const yf = this.trackHeight(route, front);
+    const yr = this.trackHeight(route, rear);
     if (yf === null || yr === null) return null;
     front.y = yf;
     rear.y = yr;
     return { front, rear, index };
+  }
+
+  /** 線路の高さ。路面電車は道路の上の軌道（RoadNetwork.tramHeightAt）を先に見る */
+  private trackHeight(route: Route, p: THREE.Vector3): number | null {
+    if (route.kindName === 'tram') return this.roads.tramHeightAt(p.x, p.z) ?? this.rails.trackHeightAt(p.x, p.z);
+    return this.rails.trackHeightAt(p.x, p.z);
   }
 
   /** この車両が、もう置いた車両と同じ線路の上で重なるか（横のずれ 2m 未満・前後に車両の長さの分より近い） */

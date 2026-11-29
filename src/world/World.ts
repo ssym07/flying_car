@@ -104,7 +104,7 @@ export class World {
     );
     this.roads = new RoadNetwork(this.terrain);
     this.rails = new RailNetwork(this.terrain);
-    this.trains = new Trains(this.terrain, this.rails);
+    this.trains = new Trains(this.terrain, this.rails, this.roads);
     this.expressways = new ExpresswayNetwork(this.terrain);
     this.expresswaySigns = new ExpresswaySigns(this.terrain, this.expressways.group);
     this.stationRoofs = new StationRoofs(this.terrain);
