@@ -122,6 +122,9 @@ async function boundary() {
       `q=${encodeURIComponent(`${NAME},${PREF ?? ''}`)}`,
       `city=${encodeURIComponent(NAME)}${PREF ? `&state=${encodeURIComponent(PREF)}` : ''}&country=jp`,
     ];
+    // 政令市の区（「千葉市花見川区」）は、区・市・県に分けないと引けない
+    const ward = NAME.match(/^(.+?市)(.+区)$/);
+    if (ward) queries.unshift(`q=${encodeURIComponent(`${ward[2]},${ward[1]},${PREF ?? ''}`)}`);
     let hit;
     for (const q of queries) {
       const res = await fetch(`https://nominatim.openstreetmap.org/search?${q}&format=json&polygon_geojson=1&limit=5`, {
