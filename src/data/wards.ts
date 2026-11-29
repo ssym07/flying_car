@@ -334,7 +334,6 @@ export const WARDS: Ward[] = [
   { code: '46201', name: '鹿児島市', kind: 'lod1', url: '' },
   { code: '46225', name: '姶良市', kind: 'lod1', url: '' },
   { code: '46218', name: '霧島市', kind: 'lod1', url: '' },
-];
   // 熊本（2026-11-29）：熊本市の5区（2022 年）と宇城市（2025 年）は PLATEAU、宇土市・氷川町・八代市は国土地理院の建物の形から作る（平野・市街地の範囲だけ）
   { code: '43101', name: '熊本市中央区', kind: 'lod1', url: 'https://assets.cms.plateau.reearth.io/assets/12/8c7b00-ac20-4af9-b169-86acf8f778bf/43100_kumamoto-shi_city_2022_citygml_4_op_bldg_3dtiles_43101_chuo-ku_lod1/tileset.json' },
   { code: '43102', name: '熊本市東区', kind: 'lod1', url: 'https://assets.cms.plateau.reearth.io/assets/a0/5efe4f-664e-49dd-98be-81805885bb69/43100_kumamoto-shi_city_2022_citygml_4_op_bldg_3dtiles_43102_higashi-ku_lod1/tileset.json' },
@@ -345,3 +344,4 @@ export const WARDS: Ward[] = [
   { code: '43211', name: '宇土市', kind: 'lod1', url: '' },
   { code: '43468', name: '氷川町', kind: 'lod1', url: '' },
   { code: '43202', name: '八代市', kind: 'lod1', url: '' },
+];
