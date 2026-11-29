@@ -237,6 +237,26 @@ import {
   buildKonan,
   createKagoshimaChuoMaterials,
 } from './kagoshimaChuo';
+import {
+  type CastleKey as JpCastleKey,
+  type CastleParts as JpCastleParts,
+  type CastleStyle,
+  KUMAMOTO_CASTLE,
+  KUMAMOTO_PALACE,
+  KUMAMOTO_UTO,
+  NAGOYA_CASTLE,
+  NAGOYA_PALACE,
+  NAGOYA_SMALL_KEEP,
+  OSAKA_CASTLE,
+  buildKumamotoCastle,
+  buildKumamotoPalace,
+  buildKumamotoUto,
+  buildNagoyaCastle,
+  buildNagoyaPalace,
+  buildNagoyaSmallKeep,
+  buildOsakaCastle,
+  createCastleMaterials,
+} from './japaneseCastles';
 
 /**
  * 作り込んだ建物（ランドマーク）。PLATEAU の単純な箱の代わりに、写真を参考に手続き的に作った形を置く。
@@ -254,6 +274,11 @@ interface Landmark {
   build: (length: number) => THREE.Group;
   /** 夜に窓の灯りを付けない（塔・ドーム・競技場・城・れんがの建物など、オフィスの窓の並びでないもの） */
   noLights?: true;
+  /**
+   * 建物の座標の y = 0 にする地面の標高 (m)。無ければ両端と中央の地形の低い所。
+   * 城のように天守台・堀・本丸で地面の高さが大きく違う所は、決めた高さに置く
+   */
+  ground?: number;
 }
 
 /**
@@ -1024,7 +1049,71 @@ const LANDMARKS: Landmark[] = [
     ...around(31.582738, 130.543774, KAGOSHIMA_CHUO_DEG),
     front: -1,
     build: (length) => kagoshimaGroup(buildNangoku(length / 2)),
+  },  // ---- 城（PLATEAU の箱を消して置く。地面は天守台・本丸の高さに合わせて決める） ----
+  {
+    // 大阪城天守閣
+    gmlId: 'bldg_41117eae-5c12-40c2-8d1a-9461b8db7784',
+    noLights: true,
+    ...around(OSAKA_CASTLE.lat, OSAKA_CASTLE.lon, OSAKA_CASTLE.deg),
+    front: -1,
+    ground: OSAKA_CASTLE.ground,
+    build: (length) => castleGroup('osaka', buildOsakaCastle(length / 2)),
   },
+  {
+    // 名古屋城の大天守
+    gmlId: 'bldg_7d221b71-07b5-450e-b6fe-e1c65c318829',
+    noLights: true,
+    ...around(NAGOYA_CASTLE.lat, NAGOYA_CASTLE.lon, NAGOYA_CASTLE.deg),
+    front: -1,
+    ground: NAGOYA_CASTLE.ground,
+    build: (length) => castleGroup('nagoya', buildNagoyaCastle(length / 2)),
+  },
+  {
+    // 名古屋城の小天守と橋台
+    gmlId: 'bldg_462f1134-eff9-4472-96c2-cb46223091fe',
+    noLights: true,
+    ...around(NAGOYA_SMALL_KEEP.lat, NAGOYA_SMALL_KEEP.lon, NAGOYA_SMALL_KEEP.deg),
+    front: -1,
+    ground: NAGOYA_SMALL_KEEP.ground,
+    build: (length) => castleGroup('nagoya', buildNagoyaSmallKeep(length / 2)),
+  },
+  {
+    // 名古屋城の本丸御殿
+    gmlId: 'bldg_7ce2be7a-7e86-4b2e-b187-7b283c6b4914',
+    noLights: true,
+    ...around(NAGOYA_PALACE.lat, NAGOYA_PALACE.lon, NAGOYA_PALACE.deg),
+    front: -1,
+    ground: NAGOYA_PALACE.ground,
+    build: (length) => castleGroup('nagoya', buildNagoyaPalace(length / 2)),
+  },
+  {
+    // 熊本城の大天守・小天守（PLATEAU は 2 つを 1 つの箱にしている）
+    gmlId: 'bldg_ed96927d-2005-4de4-a635-7a5717628b11',
+    noLights: true,
+    ...around(KUMAMOTO_CASTLE.lat, KUMAMOTO_CASTLE.lon, KUMAMOTO_CASTLE.deg),
+    front: -1,
+    ground: KUMAMOTO_CASTLE.ground,
+    build: (length) => castleGroup('kumamoto', buildKumamotoCastle(length / 2)),
+  },
+  {
+    // 熊本城の宇土櫓と続櫓
+    gmlId: 'bldg_f28acbee-5d45-455f-842d-0543d182015c',
+    noLights: true,
+    ...around(KUMAMOTO_UTO.lat, KUMAMOTO_UTO.lon, KUMAMOTO_UTO.deg),
+    front: -1,
+    ground: KUMAMOTO_UTO.ground,
+    build: (length) => castleGroup('kumamoto', buildKumamotoUto(length / 2)),
+  },
+  {
+    // 熊本城の本丸御殿
+    gmlId: 'bldg_dedf6083-fdee-4f50-8864-70e1f0c6ad34',
+    noLights: true,
+    ...around(KUMAMOTO_PALACE.lat, KUMAMOTO_PALACE.lon, KUMAMOTO_PALACE.deg),
+    front: -1,
+    ground: KUMAMOTO_PALACE.ground,
+    build: (length) => castleGroup('kumamoto', buildKumamotoPalace(length / 2)),
+  },
+
   {
     // モード学園コクーンタワー（PLATEAU の、東の広場まで含んだ箱を消して置く）。建物の座標は x = 東、z = 南
     gmlId: 'bldg_4e9cedb2-e1b8-48f6-9c04-b862aca365f1',
@@ -1392,6 +1481,26 @@ let paypayDomeShared: Record<keyof PayPayDomeParts, THREE.Material> | null = nul
 let portTowerShared: Record<keyof PortTowerParts, THREE.Material> | null = null;
 let kagoshimaShared: Record<KagoshimaKey, THREE.Material> | null = null;
 /** 鹿児島中央駅のまわりの建物の材質（建物どうしで共通）。夜は観覧車の赤い輪を照らす */
+/** 城の材質（城ごとに共通）。夜は白い壁・妻・石垣をライトアップする */
+const jpCastleShared = new Map<CastleStyle, Record<JpCastleKey, THREE.MeshStandardMaterial>>();
+function castleGroup(style: CastleStyle, parts: JpCastleParts): THREE.Group {
+  let m = jpCastleShared.get(style);
+  if (!m) {
+    m = createCastleMaterials(style);
+    lightUp(m.wall, 0.32);
+    lightUp(m.gable, 0.3);
+    lightUp(m.topWall, 0.35);
+    lightUp(m.stone, 0.12);
+    lightUp(m.palaceWall, 0.2);
+    jpCastleShared.set(style, m);
+  }
+  const group = new THREE.Group();
+  for (const [key, g] of Object.entries(parts) as Array<[JpCastleKey, THREE.BufferGeometry]>) {
+    group.add(new THREE.Mesh(g, m[key]));
+  }
+  return group;
+}
+
 function kagoshimaGroup(parts: KagoshimaParts): THREE.Group {
   if (!kagoshimaShared) {
     const m = createKagoshimaChuoMaterials();
@@ -1580,7 +1689,7 @@ export class Landmarks implements ChunkListener {
     const mid: [number, number] = [(lm.from[0] + lm.to[0]) / 2, (lm.from[1] + lm.to[1]) / 2];
     const grounds = [lm.from, mid, lm.to].map(([la, lo]) => this.terrain.surfaceHeightAt(la, lo));
     if (grounds.some((g) => g === null)) return null;
-    const ground = Math.min(...(grounds as number[]));
+    const ground = lm.ground ?? Math.min(...(grounds as number[]));
     const a = this.terrain.toLocal(lm.from[0], lm.from[1], ground);
     const b = this.terrain.toLocal(lm.to[0], lm.to[1], ground);
     const length = Math.hypot(b.x - a.x, b.z - a.z);
