@@ -42,6 +42,8 @@ step() {
 }
 commit() {
   git add -A "public/$DIR" "data/$DIR" "src/data/$DIR" > /dev/null 2>&1
+  # 建物を作る市区町村の一覧（手で書く設定。関東は src/data/ 直下なので入ってしまう）は自動ではコミットしない
+  git reset -q src/data/wards.ts > /dev/null 2>&1
   git commit -q -m "$1
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" && log "commit $(git log --oneline -1 | cut -c1-9)"

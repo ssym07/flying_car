@@ -112,6 +112,16 @@ export const WARDS: Ward[] = [
   { code: '12216', name: '習志野市', kind: 'lod1', url: '' },
   { code: '12227', name: '浦安市', kind: 'lod1', url: '' },
   // 神奈川県の茅ヶ崎市も PLATEAU の建物データが無いので、同じく国土地理院の建物の形から作る
+  // 千葉市・鎌ケ谷市・白井市・印西市（2026-11-29）：PLATEAU は千葉市中央区（2024 年）だけなので、ほかは国土地理院の建物の形から作る
+  { code: '12101', name: '千葉市中央区', kind: 'lod1', url: 'https://assets.cms.plateau.reearth.io/assets/9e/73e2df-8fe1-44a4-a57d-3f7c9886e5b2/12100_chiba-shi_city_2024_citygml_1_op_bldg_3dtiles_12101_chuo-ku_lod1/tileset.json' },
+  { code: '12102', name: '千葉市花見川区', kind: 'lod1', url: '' },
+  { code: '12103', name: '千葉市稲毛区', kind: 'lod1', url: '' },
+  { code: '12104', name: '千葉市若葉区', kind: 'lod1', url: '' },
+  { code: '12105', name: '千葉市緑区', kind: 'lod1', url: '' },
+  { code: '12106', name: '千葉市美浜区', kind: 'lod1', url: '' },
+  { code: '12224', name: '鎌ケ谷市', kind: 'lod1', url: '' },
+  { code: '12232', name: '白井市', kind: 'lod1', url: '' },
+  { code: '12231', name: '印西市', kind: 'lod1', url: '' },
   { code: '14207', name: '茅ヶ崎市', kind: 'lod1', url: '' },
   // 大阪市（大阪のワールド。src/core/region.ts の prefectures で地域ごとに分ける）
   { code: '27102', name: '大阪市都島区', kind: 'lod1', url: 'https://assets.cms.plateau.reearth.io/assets/ea/520f01-415e-424f-a973-6a35856e6430/27100_osaka-shi_city_2025_citygml_1_op_bldg_3dtiles_27102_miyakojima-ku_lod1/tileset.json' },
