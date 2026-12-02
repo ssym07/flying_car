@@ -216,9 +216,9 @@ MVP は **PLATEAU の1区画**で進める。
 | 順 | スクリプト | 中身 |
 |---|---|---|
 | 1 | `fetch-stations` → `fetch-roads` | 駅・通りの名前 |
-| 2 | `fetch-road-network - 分割数`、2つ目からの長方形は `fetch-road-network 南,西,北,東 分割数` | 道路網。**引数なし（`-`）は 1つ目の長方形だけを丸ごと作り直し、ほかの長方形のタイルを消す**ので、範囲を足す時は必ず長方形を渡す。AREAS の外の山あいで道路だけ描きたい所は、設定の `roadOnlyAreas`（福岡の背振山地など）に書いて同じように長方形を渡して取る（そのあと 4 の `build-rail-heights` から流し直す） |
+| 2 | `fetch-road-network - 分割数`、2つ目からの長方形は `fetch-road-network 南,西,北,東 分割数` | 道路網。**引数なし（`-`）は 1つ目の長方形だけを丸ごと作り直し、ほかの長方形のタイルを消す**ので、範囲を足す時は必ず長方形を渡す。AREAS の外の山あいで道路だけ描きたい所は、設定の `roadOnlyAreas`（福岡の背振山地など）に書いて同じように長方形を渡して取る（そのあと 4 の `build-rail-heights` から流し直す。道路を取り直したら 4 の最後の `build-road-heights` も必ず流す） |
 | 3 | `fetch-railways` → `fetch-expressways` → `fetch-station-roofs` → `fetch-trams` | 鉄道・高速道路・駅の屋根・路面電車の線路（道路のタイルを作る時に、できた路面（交差点の面・横断歩道・橋の床）の上に芝生の軌道とレールを描く。長方形ごとにキャッシュするので範囲を足しても取り直さない）。地域の設定に `tramRoutes: true` があれば（九州：鹿児島市電・熊本市電）系統（行きと帰りのリレーション）と停留場も取り、後の `build-train-routes` が路面電車を走らせる（路線図には出さない） |
-| 4 | `build-rail-heights` → `build-station-footprints` → `build-platforms` → `build-expressways` | 線路の高さ・ホーム・高速道路の形 |
+| 4 | `build-rail-heights` → `build-station-footprints` → `build-platforms` → `build-expressways` → `build-road-heights` | 線路の高さ・ホーム・高速道路の形・道路の橋の高さ（立体交差の空き） |
 | 5 | `build-local-buildings 市区町村コード... --clip`（PLATEAU）／`build-gsi-buildings コード 名前 都道府県`（国土地理院。線路の上の建物を除くので 4 の後） → `build-building-pads`（引数なしでその地域の全部を作り直す） | 建物と敷地 |
 | 6 | `fetch-airports` →（PLATEAU の空港なら `build-airport-fixed-links 区コード`）→ `build-station-cutouts` → `build-sky-lanes` → `fetch-route-map` → `build-route-map-sea` → `build-train-routes` | 空港・駅の切り抜き（5 の後）・空路・路線図・走る電車の道（路線図の駅の並びを線路のキャッシュの上でつなぐ。特急は除くが、路線図に無い列車（北海道の特急など）は `REGION_SETTINGS` の `trainLines` に止まる駅の並びで足す）。電車の塗り分け・編成・ダイヤの型・ダイヤの板のまとめは `src/core/config.ts` の `TRAINS`（行に `region` を付けるとその地域だけ） |
 | 7 | `fetch-landuse`・`fetch-parks`（2 と同じく長方形ごと）→ `add-beaches` → `fetch-airports` | 地面の種類・公園・砂浜・空港の地面 |
@@ -240,14 +240,14 @@ MVP は **PLATEAU の1区画**で進める。
 | レイヤー | 出典 | 備考 |
 |---|---|---|
 | 建物 | PLATEAU 建築物モデル（2025） | 全区とも軽い LOD1（台東区のみテクスチャ無し LOD2）に、手続き的に描いた外壁テンプレート（`src/world/facade.ts`）を貼る。建物の高さで高層／中層／低層のテンプレートを選ぶ。URL は `src/data/wards.ts` |
-| 道路 | OpenStreetMap の道路中心線（`public/roads/15/{x}/{y}.json`） | 種別・車線数からテンプレート（路面標示・歩道・横断歩道）で作り、地形に沿わせる（`src/world/RoadNetwork.ts`、`roadTemplates.ts`）。`node scripts/fetch-road-network.mjs` で作り直せる（23区全体で約2時間） |
+| 道路 | OpenStreetMap の道路中心線（`public/roads/15/{x}/{y}.json`） | 種別・車線数からテンプレート（路面標示・歩道・横断歩道）で作り、地形に沿わせる（`src/world/RoadNetwork.ts`、`roadTemplates.ts`）。`node scripts/fetch-road-network.mjs` で作り直せる（23区全体で約2時間）。橋の高さは `node scripts/build-road-heights.mjs` が決める：交差点から交差点までのひと続きの道ごとに、下を通る地上の道路・線路・高速道路の上に桁の下 4.7m（線路は 5.2m）の空きを取り、高架の線路・高速道路の下はくぐる。6%（交差点が近ければ 10%）の坂でつなぎ、橋の中で上がりきらなければつながる道を盛土にして上げ、最後にならす。川の上の高さは橋の中だけで取る。各点の高さを道路のタイルに書き込む（何度流してもよい） |
 | 地形 | 国土地理院 標高タイル（5mメッシュ）＋ 全国最新写真 | カメラの周り約3.5kmだけ読み、離れたら捨てる。標高にジオイド高を足して楕円体高に合わせる |
 | 海・川 | 国土地理院 淡色地図（水域は #bed2ff の1色） | 水色の画素を水域とし、岸からの距離で浅い青緑〜深い青に塗り分け、さざ波と空の映り込みを付ける（`src/world/water.ts`、設定は `WATER`） |
 | 橋 | OpenStreetMap の道路データの橋の区間 | 地形に沿わせず両岸を結ぶ橋桁にし、桁・欄干・橋脚を付ける。「〜橋」や長い橋で水の上のものには鋼のアーチ（`RoadNetwork.ts`、設定は `BRIDGES`）。水域の地形は水面の高さまで下げている |
 | 駅の屋根・ホーム | OpenStreetMap の駅舎・上屋・ホーム（`public/station-roofs/15/{x}/{y}.json`） | 屋根は白・銀・薄緑・青緑の金属の波板（しましま）。ホームは床・側面・黄色い点字ブロック、上屋は10mごとの柱で支える。ホームと上屋の高さはそばの線路に合わせる。駅の形の中にある PLATEAU の建物も屋上をしましまにする（`StationRoofs.ts`、設定は `STATION_ROOFS`）。作り直しは `node scripts/fetch-station-roofs.mjs` → `node scripts/build-platforms.mjs` → `node scripts/build-station-footprints.mjs`（線路の高さを作り直した時も build-platforms を再実行） |
 | 線路 | OpenStreetMap の線路（元データ `data/osm/railways/`、地下・トンネルは除く） | `node scripts/fetch-railways.mjs` で取得し、`node scripts/build-rail-heights.mjs` で各点の高さを付けて `public/rail-tracks/` に出す。高架は地面から8m（重なる線路は+5mずつ）、地上の道路と交わる所は線路を持ち上げて高架にし、地上との間は3%のスロープ。地上の線路をまたぐ道路の橋は線路の上6.5m以上に上げる（`public/roads/` に印を書き込むので、道路を取り直したら再実行）。掘割（`layer` が負でトンネルでない区間）は地形を削って底に置く。描画は `RailNetwork.ts` |
 | 公園 | OpenStreetMap の公園・庭園・林・グラウンド・園路（`public/parks/15/{x}/{y}.json`） | 地形チャンクごとに芝生・土の道の画像を作って地形の色を塗り替え、木（広葉樹・針葉樹・桜）は手続き的に並べる（`src/world/parks.ts`、設定は `PARKS`）。`node scripts/fetch-parks.mjs` で作り直せる（取得済みの区画は `data/cache/parks` に保存され、止まっても続きから再開） |
-| 高速道路 | OpenStreetMap の高速道路（元データ `data/osm/expressways.json`、トンネルは除く） | `node scripts/fetch-expressways.mjs` で取得し、`node scripts/build-expressways.mjs` で高さを付けて `public/expressways/` に出す（高架は地面から10m、層ごとに+7m、5%の坂）。白い高架・壁高欄・路面標示・カーブのしましま・街灯・路線名（`ExpresswayNetwork.ts`、設定は `EXPRESSWAYS`） |
+| 高速道路 | OpenStreetMap の高速道路（元データ `data/osm/expressways.json`、トンネルは除く） | `node scripts/fetch-expressways.mjs` で取得し、`node scripts/build-expressways.mjs` で高さを付けて `public/expressways/` に出す（高架は地面から10m、層ごとに+7m、5%の坂。線路・ほかの高速道路・地上の一般道と交わる所は、上を通るなら桁の下に空きを取る高さまで上げ、高架の線路の下や一般道の橋の下は空きが残るまで下げる（地面より下は掘割のように地形を削る、6m まで）。出入口の端は一般道の路面の高さに合わせ、高架の隣の掘割へも 5% の坂で下り、最後に折れ目をならす）。白い高架・壁高欄・路面標示・カーブのしましま・街灯・路線名（`ExpresswayNetwork.ts`、設定は `EXPRESSWAYS`） |
 | 建物（手元に加工） | PLATEAU の建物タイルから属性（建物IDと名前以外）と外壁の写真を取り除いたもの（`public/plateau/`、git には入れない） | `node scripts/build-local-buildings.mjs [区コード...]` で作る（全区で数時間、止まっても続きから）。作った区は手元から読み、無い区は配信サーバーから読む |
 | ミニマップ | 国土地理院 淡色地図（地理院タイル） | CSS フィルタで反転して暗い配色にしている |
 | 通り名 | OpenStreetMap（`src/data/roadLabels.json`） | 幹線道路に沿って約350mごとのラベル位置。`node scripts/fetch-roads.mjs` で作り直せる |

@@ -68,6 +68,7 @@ step build-rail-heights || exit 1
 step build-station-footprints || exit 1
 step build-platforms || exit 1
 step build-expressways || exit 1
+step build-road-heights || exit 1
 commit "$REGION のワールドの道路網・鉄道・高速道路・駅・駅の屋根・線路の高さ・ホーム"
 
 # 国土地理院の建物（線路の上の建物を除くので、線路の高さの後）

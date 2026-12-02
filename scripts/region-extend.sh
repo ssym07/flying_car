@@ -79,6 +79,7 @@ step build-rail-heights || exit 1
 step build-station-footprints || exit 1
 step build-platforms || exit 1
 step build-expressways || exit 1
+step build-road-heights || exit 1
 commit "$REGION のワールドを広げる：道路網・鉄道・高速道路・駅・駅の屋根・路面電車・線路の高さ・ホーム"
 
 for g in ${=GSI}; do step build-gsi-buildings "${g%%:*}" "${g#*:}" "$PREF" || exit 1; done

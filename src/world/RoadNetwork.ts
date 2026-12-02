@@ -16,8 +16,11 @@ import { DATA_BASE } from '../core/region';
 
 /** 道路データ1タイル（scripts/fetch-road-network.mjs の出力） */
 interface RoadTile {
-  /** [種別, 車線数, 一方通行, 座標（1e-6度、先頭以外は差分）, 交差点の点の番号, 橋（0 か BridgeInfo）] */
-  w: Array<[RoadClass, number, 0 | 1, number[], number[], (0 | BridgeInfo)?]>;
+  /**
+   * [種別, 車線数, 一方通行, 座標（1e-6度、先頭以外は差分）, 交差点の点の番号, 橋（0 か BridgeInfo）,
+   *  各点の地面からの持ち上げ（0.1m。橋へ上がる坂。scripts/build-road-heights.mjs）]
+   */
+  w: Array<[RoadClass, number, 0 | 1, number[], number[], (0 | BridgeInfo)?, number[]?]>;
   /** [緯度, 経度（1e-6度）, 道の方位(rad), 種別] */
   c: Array<[number, number, number, RoadClass]>;
 }
@@ -26,7 +29,11 @@ interface RoadTile {
  * 橋：[始点の緯度, 経度, 終点の緯度, 経度（1e-6度）, 橋全体の長さ(m), この区間の始まりまでの長さ(m), 名前,
  *      （跨線橋なら）地面から必要な高さ(m)]。最後の値は scripts/build-rail-heights.mjs が付ける
  */
-type BridgeInfo = [number, number, number, number, number, number, string, number?];
+/**
+ * [橋全体の始点の緯度, 経度, 終点の緯度, 経度（1e-6度）, 橋全体の長さ, この区間の始まりまでの長さ, 名前, 跨線橋の高さ,
+ *  各点の「橋全体の両端の地面を結んだ線」からの高さ（0.1m。scripts/build-road-heights.mjs。あれば跨線橋の高さは使わない）]
+ */
+type BridgeInfo = [number, number, number, number, number, number, string, number?, number[]?];
 
 /** 頂点を溜めて最後に BufferGeometry にする */
 export class MeshBuilder {
@@ -205,13 +212,14 @@ export class RoadNetwork implements ChunkListener {
     const sidewalk = new MeshBuilder();
     const crosswalk = new MeshBuilder();
     const bridge: BridgeParts = { body: new MeshBuilder(), railing: new MeshBuilder(), steel: new MeshBuilder() };
-    const ways = data.w.map(([cls, lanes, oneway, coords, junctions, bridgeInfo]) => ({
+    const ways = data.w.map(([cls, lanes, oneway, coords, junctions, bridgeInfo, lifts]) => ({
       cls,
       oneway: oneway === 1,
       layout: roadLayout(cls, lanes, oneway === 1),
       points: decode(coords),
       junctions,
       bridge: bridgeInfo || null,
+      lifts: lifts ?? null,
     }));
     const intersections = findIntersections(ways);
     const median = new MeshBuilder();
@@ -228,7 +236,7 @@ export class RoadNetwork implements ChunkListener {
         const j = intersections.get(pointKey(way.points[i]));
         return j ? [{ index: i, radius: j.radius }] : [];
       });
-      this.buildWay(way.layout, way.points, stops, way.bridge, road, sidewalk, bridge, partners, median);
+      this.buildWay(way.layout, way.points, stops, way.bridge, way.lifts, road, sidewalk, bridge, partners, median);
     }
     for (const j of intersections.values()) this.buildIntersection(j, road, sidewalk);
     for (const [lat, lon, bearing, cls] of data.c) {
@@ -285,6 +293,7 @@ export class RoadNetwork implements ChunkListener {
     points: Array<[number, number]>,
     junctions: Array<{ index: number; radius: number }>,
     bridge: BridgeInfo | null,
+    lifts: number[] | null,
     road: MeshBuilder,
     sidewalk: MeshBuilder,
     bridgeParts: BridgeParts,
@@ -295,6 +304,9 @@ export class RoadNetwork implements ChunkListener {
     const samples: Array<[number, number]> = [];
     const s: number[] = [];
     const junctionS: Array<{ s: number; radius: number }> = [];
+    // 各点の高さの足し（m）：橋は両端の地面を結んだ線から、橋でない道は地面から。点の間は直線で補う
+    const heights = (bridge ? bridge[8] : lifts) ?? null;
+    const add: number[] = [];
     for (let i = 0; i < points.length; i++) {
       const [lat, lon] = points[i];
       if (i > 0) {
@@ -305,24 +317,28 @@ export class RoadNetwork implements ChunkListener {
           const t = k / steps;
           samples.push([plat + (lat - plat) * t, plon + (lon - plon) * t]);
           s.push(s[s.length - 1] + length / steps);
+          if (heights) add.push(((heights[i - 1] ?? 0) * (1 - t) + (heights[i] ?? 0) * t) / 10);
         }
       } else {
         samples.push([lat, lon]);
         s.push(0);
+        if (heights) add.push((heights[0] ?? 0) / 10);
       }
       for (const j of junctions) if (j.index === i) junctionS.push({ s: s[s.length - 1], radius: j.radius });
     }
 
     // 高さ：ふつうの道は均した地面（地形の細かい凸凹を拾わない。交差点・隣のタイルの道とも同じ高さになる）、
     // 橋は両岸の高さを結んだ橋桁にする
-    const deck = bridge ? this.bridgeProfile(bridge, samples, s) : null;
+    const deck = bridge ? this.bridgeProfile(bridge, samples, s, heights ? add : null) : null;
     let ground: number[] | null = null;
     if (!deck) {
       const raw = samples.map(([lat, lon]) => this.groundAt(lat, lon));
       ground = fillGaps(raw);
       if (!ground) return;
+      // 橋へ上がる坂（まわりの地形は道の高さにそろうので盛土になる）
+      if (heights) ground = ground.map((g, i) => g + add[i]);
     }
-    const pts = samples.map(([lat, lon], i) => this.terrain.toLocal(lat, lon, deck ? deck(s[i]) : ground![i]));
+    const pts = samples.map(([lat, lon], i) => this.terrain.toLocal(lat, lon, deck ? deck(s[i], i) : ground![i]));
     if (pts.length < 2) return;
     if (!deck) {
       this.gradeLines.push(simplifyLine(pts, 0.5, 0.25));
@@ -458,7 +474,8 @@ export class RoadNetwork implements ChunkListener {
     bridge: BridgeInfo,
     samples: Array<[number, number]>,
     s: number[],
-  ): (localS: number) => number {
+    add: number[] | null = null,
+  ): (localS: number, index?: number) => number {
     const [aLat, aLon, bLat, bLon, total, offset, , overRail = 0] = bridge;
     // 橋全体の両端の高さ。まだ地形が無ければ、この区間の端の高さで代用する
     const first = samples[0];
@@ -471,6 +488,13 @@ export class RoadNetwork implements ChunkListener {
     const length = Math.max(total, s[s.length - 1] + offset, 1);
     const rise = Math.min(BRIDGES.maxCamber, length * BRIDGES.camberRatio);
     const clearance = length > BRIDGES.longBridge ? BRIDGES.waterClearance : BRIDGES.waterClearance * 0.4;
+    // 高さの形が書いてある橋（scripts/build-road-heights.mjs）：両端を結んだ線 + 各点の高さ
+    if (add) {
+      return (localS, index = 0) => {
+        const u = THREE.MathUtils.clamp((localS + offset) / length, 0, 1);
+        return THREE.MathUtils.lerp(hA, hB, u) + add[index];
+      };
+    }
     return (localS) => {
       const u = THREE.MathUtils.clamp((localS + offset) / length, 0, 1);
       const arc = Math.sin(Math.PI * u);
