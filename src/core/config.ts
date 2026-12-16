@@ -1456,3 +1456,42 @@ export const TILE_CACHE = {
   /** この日数より古いものは取り直す */
   maxAgeDays: 30,
 };
+
+/** 空飛ぶ鯨（src/world/SkyWhales.ts）。大人 1 頭と子供の群れ */
+export const WHALES = {
+  /** 群れが出るかどうかを決める間隔 (s) と、その時に出る確率。URL の ?whales=1 で必ず、?whales=0 で出さない、?whales=near で目の前に出す */
+  rollInterval: 90,
+  chance: 0.6,
+  /** 大人と子供の体長 (m)（この範囲でばらつかせる） */
+  adultLength: [28, 32] as [number, number],
+  calfLength: [4.5, 5.5] as [number, number],
+  /** 子供の数 */
+  calves: [2, 3] as [number, number],
+  /** 泳ぎの 1 周期 (s)：大人はゆっくり、子供は小刻み */
+  adultPeriod: 5.5,
+  calfPeriod: 2.2,
+  /** 尾の振れ幅（体長に対する割合）・胸びれの羽ばたき (rad) */
+  adultAmp: 0.065,
+  calfAmp: 0.08,
+  adultFlap: 0.2,
+  calfFlap: 0.3,
+  /** 群れの進む速さ (m/s) */
+  speed: 9,
+  /** 地面からの高さ (m) */
+  altitude: [260, 420] as [number, number],
+  /** 群れのいちばん下を、真下と進む先の地面・屋上からこれ以上離す (m) */
+  minClearance: 100,
+  /** 進む先のどこまでの高さを見るか (m) と、測る間隔 (s) */
+  lookAhead: 400,
+  probeInterval: 0.5,
+  /** 上がる・下がる速さの上限 (m/s) */
+  climbRate: 10,
+  descendRate: 3,
+  /** 自機からこの距離 (m) に出し、この距離より離れたら消す */
+  spawnDistance: [1500, 2600] as [number, number],
+  despawnDistance: 7000,
+  /** 夜に目の下などが光る色 */
+  glowColor: 0x7ff0ff,
+  /** 夜の光の明るさ */
+  glowIntensity: 2.4,
+};

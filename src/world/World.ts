@@ -4,6 +4,7 @@ import { REGION, dataUrl } from '../core/region';
 import { WARDS } from '../data/wards';
 import { Airports } from './Airports';
 import { Atmosphere } from './Atmosphere';
+import { Collision } from './Collision';
 import { Trains } from './Trains';
 import { setFacadeNight } from './facade';
 import { timeOfDay } from '../core/timeOfDay';
@@ -17,6 +18,7 @@ import { Landmarks } from './landmarks/Landmarks';
 import { RailNetwork } from './RailNetwork';
 import { RoadNetwork } from './RoadNetwork';
 import { SkyTraffic } from './SkyTraffic';
+import { SkyWhales } from './SkyWhales';
 import { StationRoofs } from './StationRoofs';
 import { Terrain } from './Terrain';
 import { Tiles } from './Tiles';
@@ -45,6 +47,8 @@ export class World {
   readonly landmarks: Landmarks;
   /** 空を流れる車の列 */
   readonly skyTraffic: SkyTraffic;
+  /** 空を泳ぐ鯨の群れ */
+  readonly skyWhales: SkyWhales;
   readonly airports: Airports;
   /** 線路の上を走る電車 */
   readonly trains: Trains;
@@ -58,6 +62,7 @@ export class World {
   private readonly groundUp = new THREE.Vector3();
   private readonly postFX: PostFX;
   private readonly shadows: Shadows;
+  private whaleProbe: Collision | null = null;
 
   /**
    * @param localWards 手元に加工済みの建物データがある区のコード（scripts/build-local-buildings.mjs で作る）。
@@ -110,6 +115,12 @@ export class World {
     this.stationRoofs = new StationRoofs(this.terrain);
     this.landmarks = new Landmarks(this.terrain);
     this.skyTraffic = new SkyTraffic(this.terrain);
+    // 鯨は建物・地面から離して飛ぶので、自機と同じ当たり判定のレイで下の高さを測る
+    this.skyWhales = new SkyWhales(this.terrain, (x, z, from) => {
+      this.whaleProbe ??= new Collision(this.colliders, this.groundY, 0, 0);
+      this.whaleProbe.groundY = this.groundY;
+      return this.whaleProbe.groundHeightAt(x, z, from);
+    });
     this.airports = new Airports(this.terrain);
     this.scene.add(
       ...this.layers.map((l) => l.group),
@@ -122,6 +133,7 @@ export class World {
       this.stationRoofs.group,
       this.landmarks.group,
       this.skyTraffic.group,
+      this.skyWhales.group,
       this.airports.group,
       this.trains.group,
     );
@@ -200,6 +212,7 @@ export class World {
     this.landmarks.setNight(this.atmosphere.night);
     this.trains.update(this.camera, dt, this.atmosphere.night, timeOfDay.minutes);
     this.skyTraffic.update(this.camera.position, dt);
+    this.skyWhales.update(this.camera, dt, this.atmosphere.night);
     this.labels.update(this.camera, dt);
     this.expresswaySigns.update(this.camera, dt);
     this.shadows.update(this.camera, this.groundY);

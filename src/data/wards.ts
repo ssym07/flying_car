@@ -13,6 +13,7 @@ export interface Ward {
 
 export const WARDS: Ward[] = [
   { code: '13101', name: '千代田区', kind: 'lod1', url: 'https://assets.cms.plateau.reearth.io/assets/3f/e07412-5455-40c0-9f64-2ac43086a209/13101_chiyoda-ku_pref_2025_citygml_1_op_bldg_3dtiles_13101_chiyoda-ku_lod1/tileset.json' },
+  // テクスチャ無し LOD2（屋根の形・塔屋。試したが見た目の違いが小さいので LOD1 に戻した。加工済みのデータは data/cache/backup-lod2/）: { code: '13101', name: '千代田区', kind: 'lod2-no-texture', url: 'https://assets.cms.plateau.reearth.io/assets/72/e900e5-938c-4376-a9de-a124b270880c/13101_chiyoda-ku_pref_2025_citygml_1_op_bldg_3dtiles_13101_chiyoda-ku_lod2_no_texture/tileset.json' },
   // テクスチャ付き LOD2（重い・写真の質感）: { code: '13101', name: '千代田区', kind: 'lod2-texture', url: 'https://assets.cms.plateau.reearth.io/assets/28/07d0a1-b6be-46ef-bd87-4f0683b5ef6e/13101_chiyoda-ku_pref_2025_citygml_1_op_bldg_3dtiles_13101_chiyoda-ku_lod2/tileset.json' },
   { code: '13102', name: '中央区', kind: 'lod1', url: 'https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/tileset.json' },
   { code: '13103', name: '港区', kind: 'lod1', url: 'https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/tileset.json' },
